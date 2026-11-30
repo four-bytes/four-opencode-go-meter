@@ -1,6 +1,6 @@
 {
   "name": "@four-bytes/four-opencode-go-meter",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "opencode Plugin: OpenCode Go usage (5h / weekly / monthly) in the TUI sidebar + go_usage tool for agents",
   "license": "Apache-2.0",
   "type": "module",
