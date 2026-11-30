@@ -109,10 +109,6 @@ export async function fetchUsage(
 }
 
 /**
- * Available while every reported meter has status "ok" and is below 100 % (unrounded).
- * Docs list only "ok" and "rate-limited"; anything else is treated as not available.
- */
-/**
  * Tries each key until one is not rejected with 401. A 403 or any other result is final —
  * a key Go does not cover means the account has no Go subscription, not a stale key.
  */
@@ -138,6 +134,9 @@ export function isExhausted(usage: Usage): boolean {
 }
 
 /**
+ * Available while every reported meter has status "ok" and is below 100 % (unrounded).
+ * Docs list only "ok" and "rate-limited"; anything else is treated as not available.
+ *
  * With extra usage enabled on the Go account, requests continue past the limits (billed
  * separately), so an exhausted meter does not make Go unavailable.
  */
