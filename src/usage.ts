@@ -1,0 +1,193 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Four Flames GmbH & Co. KG
+
+/** Official endpoint, see https://opencode.ai/docs/go (section "Usage"). */
+export const USAGE_URL = "https://opencode.ai/inference/go/v1/usage";
+
+export const METER_KEYS = ["rolling", "weekly", "monthly"] as const;
+export type MeterKey = (typeof METER_KEYS)[number];
+
+export const METER_LABEL: Record<MeterKey, string> = {
+  rolling: "5h",
+  weekly: "wk",
+  monthly: "mo",
+};
+
+export interface Meter {
+  /** "ok", or "rate-limited" once the limit is used up */
+  status: string;
+  /** 0–100, how much of the limit is used */
+  percent: number;
+  /** ISO 8601 reset time */
+  resetsAt?: string;
+}
+
+export type Usage = Partial<Record<MeterKey, Meter>>;
+
+export type UsageResult =
+  | { kind: "ok"; usage: Usage }
+  | { kind: "no-key" }
+  | { kind: "key-error"; code: string }
+  | { kind: "invalid-key"; message?: string }
+  | { kind: "no-subscription"; message?: string }
+  | { kind: "api-error"; status: number }
+  | { kind: "bad-response" }
+  | { kind: "unreachable"; message: string };
+
+export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
+
+/** Percent at or above which a meter is shown as a warning. */
+export const WARN_PERCENT = 80;
+
+function toMeter(raw: unknown): Meter | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const r = raw as Record<string, unknown>;
+  const percent = typeof r.percent === "number" ? r.percent : Number(r.percent);
+  if (!Number.isFinite(percent)) return undefined;
+  return {
+    // unknown/missing status is not treated as "ok" — see isAvailable
+    status: typeof r.status === "string" ? r.status : "unknown",
+    percent: Math.max(0, Math.min(100, percent)),
+    resetsAt: typeof r.resetsAt === "string" ? r.resetsAt : undefined,
+  };
+}
+
+export function parseUsage(body: unknown): Usage | undefined {
+  const usage = (body as { usage?: Record<string, unknown> } | null)?.usage;
+  if (!usage || typeof usage !== "object") return undefined;
+  const out: Usage = {};
+  for (const key of METER_KEYS) {
+    const meter = toMeter(usage[key]);
+    if (meter) out[key] = meter;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** Strips the key from any upstream text and caps its length — the key must never reach the agent. */
+export function redact(text: string, apiKey: string): string {
+  // very short strings are not real keys; replacing them would mangle the message
+  const clean = apiKey.length >= 8 ? text.split(apiKey).join("***") : text;
+  return clean.length > 200 ? `${clean.slice(0, 200)}…` : clean;
+}
+
+async function errorMessage(res: Response, apiKey: string): Promise<string | undefined> {
+  try {
+    const body = (await res.json()) as { error?: { message?: unknown } };
+    return typeof body?.error?.message === "string" ? redact(body.error.message, apiKey) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Never throws: every failure is mapped to a UsageResult. */
+export async function fetchUsage(
+  apiKey: string | undefined,
+  fetchImpl: FetchLike = fetch,
+  timeoutMs = 10_000,
+): Promise<UsageResult> {
+  if (!apiKey) return { kind: "no-key" };
+  let res: Response;
+  try {
+    res = await fetchImpl(USAGE_URL, {
+      headers: { Authorization: `Bearer ${apiKey}`, Accept: "application/json" },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (err) {
+    return { kind: "unreachable", message: redact(err instanceof Error ? err.message : String(err), apiKey) };
+  }
+  if (res.status === 401) return { kind: "invalid-key", message: await errorMessage(res, apiKey) };
+  if (res.status === 403) return { kind: "no-subscription", message: await errorMessage(res, apiKey) };
+  if (!res.ok) return { kind: "api-error", status: res.status };
+  let body: unknown;
+  try {
+    body = await res.json();
+  } catch {
+    return { kind: "bad-response" };
+  }
+  const usage = parseUsage(body);
+  return usage ? { kind: "ok", usage } : { kind: "bad-response" };
+}
+
+/**
+ * Available while every reported meter has status "ok" and is below 100 % (unrounded).
+ * Docs list only "ok" and "rate-limited"; anything else is treated as not available.
+ */
+export function isAvailable(usage: Usage): boolean {
+  return METER_KEYS.every((k) => {
+    const m = usage[k];
+    return !m || (m.status === "ok" && m.percent < 100);
+  });
+}
+
+/** Display value: whole percent, but never shows 100 % for a meter that is not used up. */
+export function displayPercent(m: Meter): number {
+  const r = Math.round(m.percent);
+  return r === 100 && m.percent < 100 ? 99 : r;
+}
+
+/** Highest used percent across all meters. */
+export function maxPercent(usage: Usage): number {
+  return Math.max(0, ...METER_KEYS.map((k) => usage[k]?.percent ?? 0));
+}
+
+export function formatDuration(ms: number): string {
+  if (ms <= 0) return "now";
+  const totalMin = Math.ceil(ms / 60_000);
+  const d = Math.floor(totalMin / 1440);
+  const h = Math.floor((totalMin % 1440) / 60);
+  const m = totalMin % 60;
+  if (d) return `${d}d${h ? ` ${h}h` : ""}`;
+  if (h) return `${h}h${m ? ` ${m}m` : ""}`;
+  return `${m}m`;
+}
+
+function resetIn(meter: Meter, now: number): string | undefined {
+  if (!meter.resetsAt) return undefined;
+  const t = Date.parse(meter.resetsAt);
+  return Number.isFinite(t) ? formatDuration(t - now) : undefined;
+}
+
+/** Compact sidebar text, e.g. "5h 30% · wk 12% · mo 40%". */
+export function formatShort(usage: Usage): string {
+  return METER_KEYS.filter((k) => usage[k])
+    .map((k) => `${METER_LABEL[k]} ${displayPercent(usage[k]!)}%`)
+    .join(" · ");
+}
+
+/** Short status for non-ok results (sidebar). */
+export function formatError(result: Exclude<UsageResult, { kind: "ok" }>): string {
+  switch (result.kind) {
+    case "no-key":
+      return "NO KEY";
+    case "key-error":
+      return `KEY ERROR ${result.code}`.trim();
+    case "invalid-key":
+      return "INVALID KEY";
+    case "no-subscription":
+      return "NO GO SUBSCRIPTION";
+    case "api-error":
+      return `API ${result.status}`;
+    case "bad-response":
+      return "BAD RESPONSE";
+    case "unreachable":
+      return "unreachable";
+  }
+}
+
+/** Agent-facing report for the go_usage tool. First line is machine-readable. */
+export function formatReport(result: UsageResult, now: number = Date.now()): string {
+  if (result.kind !== "ok") {
+    const detail = "message" in result && result.message ? ` — ${result.message}` : "";
+    return `available: unknown\nerror: ${formatError(result)}${detail}\nOpenCode Go usage could not be read; treat Go models as possibly unavailable.`;
+  }
+  const { usage } = result;
+  const lines = [`available: ${isAvailable(usage) ? "yes" : "no"}`];
+  const names: Record<MeterKey, string> = { rolling: "5-hour", weekly: "weekly", monthly: "monthly" };
+  for (const k of METER_KEYS) {
+    const m = usage[k];
+    if (!m) continue;
+    const reset = resetIn(m, now);
+    lines.push(`${names[k]}: ${displayPercent(m)}% used, ${m.status}${reset ? `, resets in ${reset}` : ""}`);
+  }
+  return lines.join("\n");
+}
