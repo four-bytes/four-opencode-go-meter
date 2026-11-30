@@ -71,7 +71,7 @@ function GoView(props: { api: TuiPluginApi; session_id?: string }) {
   return (
     <box width="100%" flexDirection="column">
       <box flexDirection="row" justifyContent="space-between" width="100%">
-        <text fg={theme().text}><b>Go</b></text>
+        <text fg={theme().accent}><b>GO</b></text>
         <Show when={error()}>
           <text fg={error() === "loading..." ? theme().textMuted : theme().error}>{error()}</text>
         </Show>

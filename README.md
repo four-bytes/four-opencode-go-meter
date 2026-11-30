@@ -24,13 +24,13 @@ Restart opencode.
 ## TUI Sidebar
 
 ```
-Go
+GO
 5h  [███ 30.0% ░░░]   2h 10m
 wk  [█ 12.0% ░░░░░]   1d 11h
 mo  [████ 40.0% ░░]  18d 11h
 ```
 
-One bar per limit, using the shared `ProgressBar` from `@four-bytes/opencode-plugin-lib` (centred percent label, black or white by contrast). Colours come from the active opencode theme: labels in `text`, reset times in `textMuted`, the track in `backgroundElement`, the fill per meter in
+One bar per limit, using the shared `ProgressBar` from `@four-bytes/opencode-plugin-lib` (centred percent label, black or white by contrast). Colours come from the active opencode theme: title in `accent` (as in deepseek-meter), labels in `text`, reset times in `textMuted`, the track in `backgroundElement`, the fill per meter in
 
 - `success` — below 80 %
 - `warning` — 80 % or more
