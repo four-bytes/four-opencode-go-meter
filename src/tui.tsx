@@ -3,8 +3,7 @@
 // Copyright (c) 2026 Four Flames GmbH & Co. KG
 import { createEffect, createMemo, createSignal, For, onMount, Show } from "solid-js";
 import type { TuiPlugin, TuiPluginApi, TuiPluginModule } from "@opencode-ai/plugin/tui";
-import { ProgressBar } from "@four-bytes/opencode-plugin-lib/tui-components";
-import { toHex } from "./color.js";
+import { ProgressBar, statusThemeFromOpencode } from "@four-bytes/opencode-plugin-lib/tui-components";
 import { defaultKeySources, findGoKeys } from "./key-resolver.js";
 import { fetchUsageWithKeys, formatError, meterRows, type MeterRow, type UsageResult } from "./usage.js";
 
@@ -65,8 +64,11 @@ function GoView(props: { api: TuiPluginApi; session_id?: string; extraUsage: boo
     void fetchNow();
   });
 
-  // Fill in the opencode theme tone; the lib picks a readable black/white label on it.
-  const toneHex = (tone: MeterRow["tone"]) => toHex(theme()[tone]);
+  // Lib maps the opencode theme to hex (ok=success, warn=warning, error=error, track=backgroundElement);
+  // the bar picks a readable black/white label on it.
+  const colors = createMemo(() => statusThemeFromOpencode(theme()));
+  const TONE_KEY = { success: "ok", warning: "warn", error: "error" } as const;
+  const toneHex = (tone: MeterRow["tone"]) => colors()[TONE_KEY[tone]];
 
   return (
     <box width="100%" flexDirection="column">
@@ -88,7 +90,7 @@ function GoView(props: { api: TuiPluginApi; session_id?: string; extraUsage: boo
                 width="auto"
                 barWidth={BAR_WIDTH}
                 fillBg={toneHex(row.tone)}
-                unfillBg={toHex(theme().backgroundElement, "#2a2a2a")}
+                unfillBg={colors().track}
               />
             </box>
             <Show when={row.resetIn}>
