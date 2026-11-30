@@ -15,8 +15,11 @@ export interface GoKeySources {
   env?: Record<string, string | undefined>;
 }
 
-/** auth.json provider id written by `opencode auth login` for OpenCode Go */
-export const AUTH_PROVIDER_ID = "opencode-go";
+/**
+ * auth.json provider ids that can hold a key valid for Go, in lookup order. `opencode auth login`
+ * may store a new console key under `opencode` (Zen) while `opencode-go` still holds an expired one.
+ */
+export const AUTH_PROVIDER_IDS = ["opencode-go", "opencode"] as const;
 export const SECRETS_FILE = "opencode-go-key";
 
 /** opencode data dir: $XDG_DATA_HOME/opencode, default ~/.local/share/opencode */
@@ -47,18 +50,23 @@ function readOptional(file: string): string | undefined {
   }
 }
 
-export function parseAuthKey(json: string): string | undefined {
+/** All Go-capable keys in one auth.json, in AUTH_PROVIDER_IDS order. Malformed JSON → []. */
+export function parseAuthKeys(json: string): string[] {
   try {
     const parsed = JSON.parse(json) as Record<string, { key?: unknown } | undefined>;
-    return clean(parsed?.[AUTH_PROVIDER_ID]?.key);
+    return AUTH_PROVIDER_IDS.map((id) => clean(parsed?.[id]?.key)).filter((k): k is string => !!k);
   } catch {
-    return undefined;
+    return [];
   }
 }
 
-export function readAuthKey(dir: string): string | undefined {
+export function parseAuthKey(json: string): string | undefined {
+  return parseAuthKeys(json)[0];
+}
+
+export function readAuthKeys(dir: string): string[] {
   const content = readOptional(path.join(dir, "auth.json"));
-  return content === undefined ? undefined : parseAuthKey(content);
+  return content === undefined ? [] : parseAuthKeys(content);
 }
 
 export function readSecretsKey(secretsDir: string): string | undefined {
@@ -66,23 +74,23 @@ export function readSecretsKey(secretsDir: string): string | undefined {
 }
 
 /**
- * Lookup order: auth.json in the data dir → auth.json in the state dir →
- * ~/.secrets/opencode-go-key → OPENCODE_GO_API_KEY → OPENCODE_API_KEY.
+ * All candidate keys, deduplicated, in lookup order: auth.json in the data dir
+ * (`opencode-go`, then `opencode`) → same in the state dir → ~/.secrets/opencode-go-key →
+ * OPENCODE_GO_API_KEY → OPENCODE_API_KEY. The caller tries them until one is accepted.
  * A malformed auth.json is skipped; an unreadable file throws.
  */
-export function findGoKey(sources: GoKeySources): string | undefined {
+export function findGoKeys(sources: GoKeySources): string[] {
+  const keys: (string | undefined)[] = [];
   for (const dir of [sources.dataDir, sources.stateDir]) {
-    if (!dir) continue;
-    const key = readAuthKey(dir);
-    if (key) return key;
+    if (dir) keys.push(...readAuthKeys(dir));
   }
+  if (sources.secretsDir) keys.push(readSecretsKey(sources.secretsDir));
+  keys.push(clean(sources.env?.OPENCODE_GO_API_KEY), clean(sources.env?.OPENCODE_API_KEY));
+  return [...new Set(keys.filter((k): k is string => !!k))];
+}
 
-  if (sources.secretsDir) {
-    const key = readSecretsKey(sources.secretsDir);
-    if (key) return key;
-  }
-
-  return clean(sources.env?.OPENCODE_GO_API_KEY) ?? clean(sources.env?.OPENCODE_API_KEY);
+export function findGoKey(sources: GoKeySources): string | undefined {
+  return findGoKeys(sources)[0];
 }
 
 /** Default sources for the running process. */

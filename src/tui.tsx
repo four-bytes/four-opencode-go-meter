@@ -5,8 +5,8 @@ import { createEffect, createMemo, createSignal, For, onMount, Show } from "soli
 import type { TuiPlugin, TuiPluginApi, TuiPluginModule } from "@opencode-ai/plugin/tui";
 import { ProgressBar } from "@four-bytes/opencode-plugin-lib/tui-components";
 import { toHex } from "./color.js";
-import { defaultKeySources, findGoKey } from "./key-resolver.js";
-import { fetchUsage, formatError, meterRows, type MeterRow, type UsageResult } from "./usage.js";
+import { defaultKeySources, findGoKeys } from "./key-resolver.js";
+import { fetchUsageWithKeys, formatError, meterRows, type MeterRow, type UsageResult } from "./usage.js";
 
 const MIN_REFRESH_INTERVAL_MS = 30_000;
 const SIDEBAR_ORDER = 56;
@@ -31,15 +31,15 @@ function GoView(props: { api: TuiPluginApi; session_id?: string }) {
   };
 
   const fetchNow = async () => {
-    let key: string | undefined;
+    let keys: string[];
     try {
-      key = findGoKey(defaultKeySources(props.api.state?.path?.state));
+      keys = findGoKeys(defaultKeySources(props.api.state?.path?.state));
     } catch (err) {
       // unreadable key file (permissions etc.) — not the same as a missing key
       show({ kind: "key-error", code: (err as NodeJS.ErrnoException).code ?? "" });
       return;
     }
-    show(await fetchUsage(key));
+    show(await fetchUsageWithKeys(keys));
   };
 
   const throttledFetch = () => {

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { findGoKey, opencodeDataDir, parseAuthKey } from "./key-resolver.js";
+import { findGoKey, findGoKeys, opencodeDataDir, parseAuthKey, parseAuthKeys } from "./key-resolver.js";
 
 let root: string;
 let dataDir: string;
@@ -23,9 +23,12 @@ const auth = (dir: string, body: unknown) =>
   writeFileSync(path.join(dir, "auth.json"), typeof body === "string" ? body : JSON.stringify(body));
 
 describe("parseAuthKey", () => {
-  test("reads the opencode-go entry only", () => {
+  test("opencode-go first, then opencode; other providers ignored", () => {
     expect(parseAuthKey(JSON.stringify({ "opencode-go": { type: "api", key: " sk-go " } }))).toBe("sk-go");
-    expect(parseAuthKey(JSON.stringify({ opencode: { type: "api", key: "sk-zen" } }))).toBeUndefined();
+    expect(parseAuthKey(JSON.stringify({ opencode: { type: "api", key: "sk-zen" } }))).toBe("sk-zen");
+    expect(
+      parseAuthKeys(JSON.stringify({ deepseek: { key: "x" }, opencode: { key: "sk-zen" }, "opencode-go": { key: "sk-go" } })),
+    ).toEqual(["sk-go", "sk-zen"]);
   });
 
   test("malformed JSON → undefined", () => {
@@ -70,5 +73,13 @@ describe("opencodeDataDir", () => {
   test("honours XDG_DATA_HOME", () => {
     expect(opencodeDataDir({ XDG_DATA_HOME: "/x" }, "/home/u")).toBe(path.join("/x", "opencode"));
     expect(opencodeDataDir({}, "/home/u")).toBe(path.join("/home/u", ".local", "share", "opencode"));
+  });
+});
+
+describe("findGoKeys", () => {
+  test("all candidates, deduplicated, in lookup order", () => {
+    auth(dataDir, { "opencode-go": { key: "expired" }, opencode: { key: "fresh" } });
+    writeFileSync(path.join(secretsDir, "opencode-go-key"), "fresh");
+    expect(findGoKeys({ dataDir, stateDir, secretsDir, env: { OPENCODE_API_KEY: "env" } })).toEqual(["expired", "fresh", "env"]);
   });
 });

@@ -59,12 +59,12 @@ Example rule for an orchestrator agent: *before delegating to an `opencode-go/*`
 
 The Go API key is taken from the first source that has one:
 
-1. `auth.json` in the opencode data dir, entry `opencode-go` — `$XDG_DATA_HOME/opencode/auth.json`, default `~/.local/share/opencode/auth.json` (written by `opencode auth login` → OpenCode Go)
+1. `auth.json` in the opencode data dir, entry `opencode-go`, then `opencode` (a new console key may land there) — `$XDG_DATA_HOME/opencode/auth.json`, default `~/.local/share/opencode/auth.json` (written by `opencode auth login` → OpenCode Go)
 2. `auth.json` in the opencode state dir (fallback)
 3. `~/.secrets/opencode-go-key` (plain text file)
 4. Environment variable `OPENCODE_GO_API_KEY`, then `OPENCODE_API_KEY`
 
-A malformed `auth.json` is skipped. The state-dir fallback (2) is only available to the sidebar; the `go_usage` tool runs in the server process, which has no state path, and uses 1, 3 and 4. Expired keys are not renewed by signing in again — create a new key in the OpenCode console.
+All found keys are tried in this order until one is not rejected with 401, so an expired key in one entry does not hide a valid one in another. A malformed `auth.json` is skipped. The state-dir fallback (2) is only available to the sidebar; the `go_usage` tool runs in the server process, which has no state path, and uses 1, 3 and 4. Expired keys are not renewed by signing in again — create a new key in the OpenCode console.
 
 ## Development
 

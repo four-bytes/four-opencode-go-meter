@@ -112,6 +112,24 @@ export async function fetchUsage(
  * Available while every reported meter has status "ok" and is below 100 % (unrounded).
  * Docs list only "ok" and "rate-limited"; anything else is treated as not available.
  */
+/**
+ * Tries each key until one is not rejected with 401. A 403 or any other result is final —
+ * a key Go does not cover means the account has no Go subscription, not a stale key.
+ */
+export async function fetchUsageWithKeys(
+  keys: readonly string[],
+  fetchImpl: FetchLike = fetch,
+  timeoutMs = 10_000,
+): Promise<UsageResult> {
+  if (!keys.length) return { kind: "no-key" };
+  let last: UsageResult = { kind: "no-key" };
+  for (const key of keys) {
+    last = await fetchUsage(key, fetchImpl, timeoutMs);
+    if (last.kind !== "invalid-key") return last;
+  }
+  return last;
+}
+
 export function isAvailable(usage: Usage): boolean {
   return METER_KEYS.every((k) => {
     const m = usage[k];

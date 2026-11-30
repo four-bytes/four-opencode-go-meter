@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   fetchUsage,
+  fetchUsageWithKeys,
   formatDuration,
   formatReport,
   formatShort,
@@ -109,6 +110,41 @@ describe("fetchUsage", () => {
   test("non-JSON 200 → bad-response", async () => {
     const { fn } = fakeFetch(new Response("<html>", { status: 200 }));
     expect(await fetchUsage("k", fn)).toEqual({ kind: "bad-response" });
+  });
+});
+
+describe("fetchUsageWithKeys", () => {
+  const byKey = (map: Record<string, Response>): { fn: FetchLike; tried: string[] } => {
+    const tried: string[] = [];
+    const fn: FetchLike = async (_url, init) => {
+      const key = (init!.headers as Record<string, string>).Authorization.slice(7);
+      tried.push(key);
+      return map[key]!.clone() as Response;
+    };
+    return { fn, tried };
+  };
+
+  test("expired first key → falls through to the next", async () => {
+    const { fn, tried } = byKey({
+      "key-expired-0001": json(401, { error: { message: "expired" } }),
+      "key-fresh-000002": json(200, DOC_BODY),
+    });
+    const r = await fetchUsageWithKeys(["key-expired-0001", "key-fresh-000002"], fn);
+    expect(r.kind).toBe("ok");
+    expect(tried).toEqual(["key-expired-0001", "key-fresh-000002"]);
+  });
+
+  test("403 is final, no further keys tried", async () => {
+    const { fn, tried } = byKey({ "key-nogo-0000001": json(403, { error: { message: "no go" } }), "key-other-000002": json(200, DOC_BODY) });
+    const r = await fetchUsageWithKeys(["key-nogo-0000001", "key-other-000002"], fn);
+    expect(r.kind).toBe("no-subscription");
+    expect(tried).toEqual(["key-nogo-0000001"]);
+  });
+
+  test("all keys rejected → invalid-key; none → no-key", async () => {
+    const { fn } = byKey({ "key-a-0000000001": json(401, {}), "key-b-0000000002": json(401, {}) });
+    expect((await fetchUsageWithKeys(["key-a-0000000001", "key-b-0000000002"], fn)).kind).toBe("invalid-key");
+    expect(await fetchUsageWithKeys([], fn)).toEqual({ kind: "no-key" });
   });
 });
 
