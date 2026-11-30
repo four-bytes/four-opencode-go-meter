@@ -24,12 +24,17 @@ Restart opencode.
 ## TUI Sidebar
 
 ```
-GO   5h 30% · wk 12% · mo 40%
+Go
+5h  [███ 30.0% ░░░]   2h 10m
+wk  [█ 12.0% ░░░░░]   1d 11h
+mo  [████ 40.0% ░░]  18d 11h
 ```
 
-- green — all meters below 80 %
-- yellow — at least one meter at 80 % or more
-- red — a limit is used up (`rate-limited`), or an error
+One bar per limit, using the shared `ProgressBar` from `@four-bytes/opencode-plugin-lib` (centred percent label, black or white by contrast). Colours come from the active opencode theme: labels in `text`, reset times in `textMuted`, the track in `backgroundElement`, the fill per meter in
+
+- `success` — below 80 %
+- `warning` — 80 % or more
+- `error` — limit used up (`rate-limited`)
 
 Refreshes on start and after assistant messages (at most every 30 s).
 

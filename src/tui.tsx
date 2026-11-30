@@ -1,40 +1,33 @@
 /** @jsxImportSource @opentui/solid */
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 Four Flames GmbH & Co. KG
-import { createEffect, createMemo, createSignal, onMount } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onMount, Show } from "solid-js";
 import type { TuiPlugin, TuiPluginApi, TuiPluginModule } from "@opencode-ai/plugin/tui";
+import { ProgressBar } from "@four-bytes/opencode-plugin-lib/tui-components";
+import { toHex } from "./color.js";
 import { defaultKeySources, findGoKey } from "./key-resolver.js";
-import {
-  fetchUsage,
-  formatError,
-  formatShort,
-  isAvailable,
-  maxPercent,
-  WARN_PERCENT,
-  type UsageResult,
-} from "./usage.js";
+import { fetchUsage, formatError, meterRows, type MeterRow, type UsageResult } from "./usage.js";
 
 const MIN_REFRESH_INTERVAL_MS = 30_000;
 const SIDEBAR_ORDER = 56;
+const BAR_WIDTH = 12;
 
 function GoView(props: { api: TuiPluginApi; session_id?: string }) {
   const theme = () => props.api.theme.current;
 
-  const [status, setStatus] = createSignal("loading...");
-  const [statusColor, setStatusColor] = createSignal(theme().textMuted);
+  const [rows, setRows] = createSignal<MeterRow[]>([]);
+  const [error, setError] = createSignal<string | undefined>("loading...");
 
   let lastFetch = 0;
 
   const show = (result: UsageResult) => {
     if (result.kind !== "ok") {
-      setStatus(formatError(result));
-      setStatusColor(theme().error);
+      setRows([]);
+      setError(formatError(result));
       return;
     }
-    setStatus(formatShort(result.usage));
-    if (!isAvailable(result.usage)) setStatusColor(theme().error);
-    else if (maxPercent(result.usage) >= WARN_PERCENT) setStatusColor(theme().warning);
-    else setStatusColor(theme().success);
+    setError(undefined);
+    setRows(meterRows(result.usage));
   };
 
   const fetchNow = async () => {
@@ -72,12 +65,38 @@ function GoView(props: { api: TuiPluginApi; session_id?: string }) {
     void fetchNow();
   });
 
+  // Fill in the opencode theme tone; the lib picks a readable black/white label on it.
+  const toneHex = (tone: MeterRow["tone"]) => toHex(theme()[tone]);
+
   return (
     <box width="100%" flexDirection="column">
       <box flexDirection="row" justifyContent="space-between" width="100%">
-        <text fg={theme().accent}><b>GO</b></text>
-        <text fg={statusColor()}>{status()}</text>
+        <text fg={theme().text}><b>Go</b></text>
+        <Show when={error()}>
+          <text fg={error() === "loading..." ? theme().textMuted : theme().error}>{error()}</text>
+        </Show>
       </box>
+      <For each={rows()}>
+        {(row) => (
+          <box flexDirection="row" justifyContent="space-between" width="100%">
+            <box flexDirection="row">
+              <text fg={theme().text}>{row.label.padEnd(3)}</text>
+              <ProgressBar
+                current={row.percent}
+                total={100}
+                showLabel={false}
+                width="auto"
+                barWidth={BAR_WIDTH}
+                fillBg={toneHex(row.tone)}
+                unfillBg={toHex(theme().backgroundElement, "#2a2a2a")}
+              />
+            </box>
+            <Show when={row.resetIn}>
+              <text fg={theme().textMuted}>{row.resetIn}</text>
+            </Show>
+          </box>
+        )}
+      </For>
     </box>
   );
 }

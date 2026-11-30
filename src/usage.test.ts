@@ -6,6 +6,7 @@ import {
   formatShort,
   isAvailable,
   maxPercent,
+  meterRows,
   parseUsage,
   redact,
   USAGE_URL,
@@ -162,5 +163,22 @@ describe("availability + formatting", () => {
   test("formatReport error", () => {
     const r = formatReport({ kind: "invalid-key", message: "expired" });
     expect(r.split("\n").slice(0, 2)).toEqual(["available: unknown", "error: INVALID KEY — expired"]);
+  });
+
+  test("meterRows: tone per meter + reset", () => {
+    const now = Date.parse("2026-11-21T12:50:00.000Z");
+    const rows = meterRows(
+      {
+        rolling: { status: "ok", percent: 30, resetsAt: "2026-11-21T15:00:00.000Z" },
+        weekly: { status: "ok", percent: 85 },
+        monthly: { status: "rate-limited", percent: 100 },
+      },
+      now,
+    );
+    expect(rows.map((r) => [r.label, r.tone, r.resetIn])).toEqual([
+      ["5h", "success", "2h 10m"],
+      ["wk", "warning", undefined],
+      ["mo", "error", undefined],
+    ]);
   });
 });

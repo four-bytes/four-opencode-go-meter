@@ -191,3 +191,26 @@ export function formatReport(result: UsageResult, now: number = Date.now()): str
   }
   return lines.join("\n");
 }
+
+export type Tone = "success" | "warning" | "error";
+
+export interface MeterRow {
+  key: MeterKey;
+  label: string;
+  /** unrounded 0–100, for the bar */
+  percent: number;
+  tone: Tone;
+  /** "2h 10m", or undefined without a reset time */
+  resetIn?: string;
+}
+
+/** Sidebar view model: one row per reported meter, coloured by its own state. */
+export function meterRows(usage: Usage, now: number = Date.now()): MeterRow[] {
+  return METER_KEYS.flatMap((key) => {
+    const m = usage[key];
+    if (!m) return [];
+    const tone: Tone =
+      m.status !== "ok" || m.percent >= 100 ? "error" : m.percent >= WARN_PERCENT ? "warning" : "success";
+    return [{ key, label: METER_LABEL[key], percent: m.percent, tone, resetIn: resetIn(m, now) }];
+  });
+}
