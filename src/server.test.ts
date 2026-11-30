@@ -20,6 +20,11 @@ describe("four-opencode-go-meter", () => {
     expect(plugin.id).toBe("four-opencode-go-meter");
   });
 
+  test("server accepts plugin options", async () => {
+    const hooks = await (plugin.server as (i: unknown, o?: unknown) => Promise<{ tool?: Record<string, unknown> }>)({}, { extraUsage: true });
+    expect(Object.keys(hooks.tool ?? {})).toEqual(["go_usage"]);
+  });
+
   test("server registers the go_usage tool", async () => {
     const hooks = (await (plugin.server as () => Promise<{ tool?: Record<string, unknown> }>)()) ?? {};
     expect(Object.keys(hooks.tool ?? {})).toEqual(["go_usage"]);

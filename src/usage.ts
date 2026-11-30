@@ -130,7 +130,19 @@ export async function fetchUsageWithKeys(
   return last;
 }
 
-export function isAvailable(usage: Usage): boolean {
+export function isExhausted(usage: Usage): boolean {
+  return !METER_KEYS.every((k) => {
+    const m = usage[k];
+    return !m || (m.status === "ok" && m.percent < 100);
+  });
+}
+
+/**
+ * With extra usage enabled on the Go account, requests continue past the limits (billed
+ * separately), so an exhausted meter does not make Go unavailable.
+ */
+export function isAvailable(usage: Usage, extraUsage = false): boolean {
+  if (extraUsage) return true;
   return METER_KEYS.every((k) => {
     const m = usage[k];
     return !m || (m.status === "ok" && m.percent < 100);
@@ -193,13 +205,21 @@ export function formatError(result: Exclude<UsageResult, { kind: "ok" }>): strin
 }
 
 /** Agent-facing report for the go_usage tool. First line is machine-readable. */
-export function formatReport(result: UsageResult, now: number = Date.now()): string {
+export interface ReportOptions {
+  /** Go account has extra usage enabled: exhausted limits are billed, not blocked. */
+  extraUsage?: boolean;
+}
+
+export function formatReport(result: UsageResult, now: number = Date.now(), opts: ReportOptions = {}): string {
   if (result.kind !== "ok") {
     const detail = "message" in result && result.message ? ` — ${result.message}` : "";
     return `available: unknown\nerror: ${formatError(result)}${detail}\nOpenCode Go usage could not be read; treat Go models as possibly unavailable.`;
   }
   const { usage } = result;
-  const lines = [`available: ${isAvailable(usage) ? "yes" : "no"}`];
+  const lines = [`available: ${isAvailable(usage, opts.extraUsage) ? "yes" : "no"}`];
+  if (opts.extraUsage && isExhausted(usage)) {
+    lines.push("extra usage: active — a limit is used up, further requests are billed as extra usage");
+  }
   const names: Record<MeterKey, string> = { rolling: "5-hour", weekly: "weekly", monthly: "monthly" };
   for (const k of METER_KEYS) {
     const m = usage[k];
@@ -223,12 +243,18 @@ export interface MeterRow {
 }
 
 /** Sidebar view model: one row per reported meter, coloured by its own state. */
-export function meterRows(usage: Usage, now: number = Date.now()): MeterRow[] {
+export function meterRows(usage: Usage, now: number = Date.now(), extraUsage = false): MeterRow[] {
   return METER_KEYS.flatMap((key) => {
     const m = usage[key];
     if (!m) return [];
     const tone: Tone =
-      m.status !== "ok" || m.percent >= 100 ? "error" : m.percent >= WARN_PERCENT ? "warning" : "success";
+      m.status !== "ok" || m.percent >= 100
+        ? extraUsage
+          ? "warning"
+          : "error"
+        : m.percent >= WARN_PERCENT
+          ? "warning"
+          : "success";
     return [{ key, label: METER_LABEL[key], percent: m.percent, tone, resetIn: resetIn(m, now) }];
   });
 }

@@ -217,4 +217,18 @@ describe("availability + formatting", () => {
       ["mo", "error", undefined],
     ]);
   });
+
+  test("extraUsage: exhausted limit stays available, billed note, warning tone", () => {
+    const u = { rolling: { status: "ok", percent: 0 }, monthly: { status: "rate-limited", percent: 100 } };
+    expect(isAvailable(u)).toBe(false);
+    expect(isAvailable(u, true)).toBe(true);
+    const r = formatReport({ kind: "ok", usage: u }, 0, { extraUsage: true }).split("\n");
+    expect(r[0]).toBe("available: yes");
+    expect(r[1]).toStartWith("extra usage: active");
+    expect(formatReport({ kind: "ok", usage: { rolling: { status: "ok", percent: 5 } } }, 0, { extraUsage: true })).not.toContain(
+      "extra usage",
+    );
+    expect(meterRows(u, 0, true).map((x) => x.tone)).toEqual(["success", "warning"]);
+    expect(meterRows(u, 0).map((x) => x.tone)).toEqual(["success", "error"]);
+  });
 });

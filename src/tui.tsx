@@ -12,7 +12,7 @@ const MIN_REFRESH_INTERVAL_MS = 30_000;
 const SIDEBAR_ORDER = 56;
 const BAR_WIDTH = 12;
 
-function GoView(props: { api: TuiPluginApi; session_id?: string }) {
+function GoView(props: { api: TuiPluginApi; session_id?: string; extraUsage: boolean }) {
   const theme = () => props.api.theme.current;
 
   const [rows, setRows] = createSignal<MeterRow[]>([]);
@@ -27,7 +27,7 @@ function GoView(props: { api: TuiPluginApi; session_id?: string }) {
       return;
     }
     setError(undefined);
-    setRows(meterRows(result.usage));
+    setRows(meterRows(result.usage, Date.now(), props.extraUsage));
   };
 
   const fetchNow = async () => {
@@ -101,12 +101,13 @@ function GoView(props: { api: TuiPluginApi; session_id?: string }) {
   );
 }
 
-const tui: TuiPlugin = async (api) => {
+const tui: TuiPlugin = async (api, options) => {
+  const extraUsage = options?.extraUsage === true;
   api.slots.register({
     order: SIDEBAR_ORDER,
     slots: {
       sidebar_content(_ctx, props) {
-        return <GoView api={api} session_id={props.session_id} />;
+        return <GoView api={api} session_id={props.session_id} extraUsage={extraUsage} />;
       },
     },
   });

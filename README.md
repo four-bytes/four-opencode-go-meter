@@ -55,6 +55,17 @@ monthly: 40% used, ok, resets in 18d 11h
 
 Example rule for an orchestrator agent: *before delegating to an `opencode-go/*` agent, call `go_usage`; on `available: no`, use the non-Go fallback agent.*
 
+## Options
+
+| Option | Default | Effect |
+|---|---|---|
+| `extraUsage` | `false` | Set to `true` when extra usage is enabled on the Go account. An exhausted limit then keeps `available: yes` (with an `extra usage: active` line) and its bar turns `warning` instead of `error`. The usage endpoint does not report this setting, so it has to be configured. |
+
+```jsonc
+// opencode.json and tui.json
+{ "plugin": [["/home/user/four-opencode-go-meter/", { "extraUsage": true }]] }
+```
+
 ## Configuration
 
 The Go API key is taken from the first source that has one:

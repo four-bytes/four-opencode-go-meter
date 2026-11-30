@@ -18,18 +18,27 @@ export async function readUsage(
   return fetchUsageWithKeys(keys, fetchImpl);
 }
 
-export const goUsageTool = tool({
-  description:
-    "OpenCode Go subscription usage: 5-hour, weekly and monthly limits (percent used, reset time). First line `available: yes|no|unknown`. Call before delegating to an opencode-go/* model when a limit may be near.",
-  args: {},
-  async execute() {
-    return formatReport(await readUsage());
-  },
-});
+export interface GoMeterOptions {
+  /** Go account has extra usage enabled (`"extraUsage": true` in the plugin options). */
+  extraUsage?: boolean;
+}
 
-const server: Plugin = async () => ({
+export function createGoUsageTool(opts: GoMeterOptions = {}) {
+  return tool({
+    description:
+      "OpenCode Go subscription usage: 5-hour, weekly and monthly limits (percent used, reset time). First line `available: yes|no|unknown`. Call before delegating to an opencode-go/* model when a limit may be near.",
+    args: {},
+    async execute() {
+      return formatReport(await readUsage(), Date.now(), { extraUsage: opts.extraUsage === true });
+    },
+  });
+}
+
+export const goUsageTool = createGoUsageTool();
+
+const server: Plugin = async (_input, options) => ({
   tool: {
-    go_usage: goUsageTool,
+    go_usage: createGoUsageTool({ extraUsage: options?.extraUsage === true }),
   },
 });
 
