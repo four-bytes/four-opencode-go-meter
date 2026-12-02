@@ -1,5 +1,33 @@
 # History
 
+## 0.3.2 — 2026-12-02
+- Fixes the sidebar crash `Crashed in slotbar — no renderer found` (#19). Under the V2 TUI API the
+  lib's components cannot be used from a plugin package: a package under `node_modules` does not
+  get its `@opentui/solid` / `solid-js` specifiers rewritten by the host, so the
+  `tui-components-v2` bundle imports plain `@opentui/solid/jsx-runtime` and resolves it from the
+  plugin's own `node_modules`. Two instances end up loaded
+  (`hostSolid.createElement !== pkgSolid.createElement`), the bundle's `RenderableContext` is not
+  the host's, and `createElement` throws no renderer found. `0.3.1` fixed a real but different bug
+  (the empty `<text>`); the GO row still crashed.
+- Rendering moved back into `src/tui.tsx`: `ProgressBar`, `centerText`, `readableOn` and the
+  header/row markup are local; the percent label reuses `displayPercent` from `usage.ts`. The
+  documented 0.3.0 semantics are kept — whole
+  percent without `%`, `99.6` renders `99` and a meter below 100 % never shows `100`, the last bar
+  cell stays on the track colour below 100 %, `padEnd(3)` labels, the trailing reset text
+  right-aligned in the muted colour.
+- The label colour is back on `theme().text.base`, so the 0.3.0 deviation (host default colour) is
+  gone.
+- `@four-bytes/opencode-plugin-lib` is still used, but only for the pure
+  `statusThemeFromOpencode(context.theme)`; the empty state is local too (the header already shows
+  `loading...` or the error). A regression test reads `src/tui.tsx`, collects the module specifier
+  of every import, re-export, bare import, dynamic `import()` and `require()` — quoted or a static
+  template literal (``import(`…`)``) — and rejects an interpolated specifier outright, since it
+  cannot be checked statically. It fails unless every lib specifier is exactly
+  `@four-bytes/opencode-plugin-lib` (no `/tui-components-v2` or other subpath) and
+  `statusThemeFromOpencode` is the only value taken from it — so a lib component import cannot come
+  back unnoticed. Known limitation: the check is textual, so an `import()` written inside a comment
+  or string literal is read as if it were code.
+
 ## 0.3.1 — 2026-12-02
 - Fixes the sidebar crash on the first frame — `Crashed in slotbar — no renderer found` (#17). The
   shared `UsageMeter` emitted an empty `<text>` node for `emptyText=""`; an empty text node has no

@@ -1,16 +1,11 @@
 /** @jsxImportSource @opentui/solid */
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 Four Flames GmbH & Co. KG
-import { createEffect, createMemo, createSignal, onMount } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onMount, Show } from "solid-js";
 import { Plugin } from "@opencode/plugin/tui";
-import {
-  statusThemeFromOpencode,
-  UsageMeter,
-  type MeterItem,
-  type MeterTone,
-} from "@four-bytes/opencode-plugin-lib/tui-components-v2";
+import { statusThemeFromOpencode } from "@four-bytes/opencode-plugin-lib";
 import { defaultKeySources, findGoKeys } from "./key-resolver.js";
-import { fetchUsageWithKeys, formatError, meterRows, type MeterRow, type UsageResult } from "./usage.js";
+import { clampPercent, displayPercent, fetchUsageWithKeys, formatError, meterRows, type MeterRow, type UsageResult } from "./usage.js";
 
 const MIN_REFRESH_INTERVAL_MS = 30_000;
 const BAR_WIDTH = 12;
@@ -18,43 +13,75 @@ const LABEL_WIDTH = 3;
 /** Placeholder status text until the first fetch settles. */
 const LOADING = "loading...";
 
-/** `MeterRow.tone` (our view model) → the shared components' `MeterTone`. */
-const TONE: Record<MeterRow["tone"], MeterTone> = {
-  success: "ok",
-  warning: "warn",
-  error: "error",
-};
+/**
+ * Rendering is local on purpose. A plugin package resolved from the host's
+ * `node_modules` does not get its `@opentui/solid` / `solid-js` specifiers
+ * rewritten by the V2 host, so the lib's V2 component bundle would bind a
+ * second `@opentui/solid` instance and `createElement` finds no renderer.
+ * Only the pure `statusThemeFromOpencode` helper is safe to reuse, so it comes
+ * from the lib root (which imports no JSX runtime); the guard test in
+ * `tui-guard.test.ts` enforces that every lib specifier is exactly the root and
+ * that `statusThemeFromOpencode` is the only value taken from it.
+ */
 
-function toMeterItem(row: MeterRow): MeterItem {
-  return {
-    label: row.label,
-    percent: row.percent,
-    tone: TONE[row.tone],
-    trailing: row.resetIn,
-  };
+function centerText(value: string, width: number): string {
+  if (value.length >= width) return value.slice(0, width);
+  const left = Math.floor((width - value.length) / 2);
+  return " ".repeat(left) + value + " ".repeat(width - value.length - left);
+}
+
+/** Black or white, whichever contrasts better on the `#rrggbb` cell colour. */
+function readableOn(hex: string): string {
+  const match = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!match) return "#ffffff";
+  const value = parseInt(match[1], 16);
+  const r = (value >> 16) & 0xff;
+  const g = (value >> 8) & 0xff;
+  const b = value & 0xff;
+  return 0.299 * r + 0.587 * g + 0.114 * b > 140 ? "#000000" : "#ffffff";
+}
+
+/**
+ * Minimal progress bar: one cell per bar column, filled in `fill` up to
+ * `percent`, the rest in `track`, the whole-number percentage centred across
+ * the cells. Below 100 % the last cell stays on the track colour.
+ */
+function ProgressBar(props: { percent: number; fill: string; track: string }) {
+  const filled = createMemo(() => {
+    const pct = clampPercent(props.percent);
+    const cells = Math.round((pct / 100) * BAR_WIDTH);
+    return pct >= 100 ? BAR_WIDTH : Math.min(cells, BAR_WIDTH - 1);
+  });
+  const label = createMemo(() => centerText(String(displayPercent(props.percent)), BAR_WIDTH));
+  const fillFg = createMemo(() => readableOn(props.fill));
+  const trackFg = createMemo(() => readableOn(props.track));
+
+  return (
+    <box flexDirection="row">
+      <For each={Array.from(label())}>
+        {(char, index) => (
+          <box backgroundColor={index() < filled() ? props.fill : props.track}>
+            <text fg={index() < filled() ? fillFg() : trackFg()}>{char}</text>
+          </box>
+        )}
+      </For>
+    </box>
+  );
 }
 
 function GoView(props: { context: Plugin.Context; sessionID?: string; extraUsage: boolean }) {
   // `context.theme` is not signal-backed: one resolution per mount is enough,
   // and the memo keeps the hex conversion out of the per-cell paint path.
-  const theme = createMemo(() => statusThemeFromOpencode(props.context.theme));
+  const statusTheme = createMemo(() => statusThemeFromOpencode(props.context.theme));
+  const labelColor = () => props.context.theme.text.base;
 
   const [rows, setRows] = createSignal<MeterRow[]>([]);
   const [error, setError] = createSignal<string | undefined>(LOADING);
-  const items = createMemo(() => rows().map(toMeterItem));
 
-  /** Header right side: the failure text, else "resets in" when we show countdowns. */
-  const status = createMemo(() => {
-    const failure = error();
-    if (failure) return failure;
-    return rows().some((row) => row.resetIn) ? "resets in" : undefined;
-  });
-
-  /** "loading..." is not a failure yet, so only settled errors are red. */
-  const statusTone = createMemo<"muted" | MeterTone>(() => {
-    const failure = error();
-    return failure && failure !== LOADING ? "error" : "muted";
-  });
+  const toneColor = (tone: MeterRow["tone"]) => {
+    const theme = statusTheme();
+    return tone === "success" ? theme.ok : tone === "warning" ? theme.warn : theme.error;
+  };
 
   let lastFetch = 0;
 
@@ -105,17 +132,41 @@ function GoView(props: { context: Plugin.Context; sessionID?: string; extraUsage
   });
 
   return (
-    <UsageMeter
-      title="GO"
-      items={items}
-      status={status()}
-      statusTone={statusTone()}
-      theme={theme()}
-      barWidth={BAR_WIDTH}
-      labelWidth={LABEL_WIDTH}
-      // the header already carries the failure text — no "no data" line under it
-      emptyText=""
-    />
+    <box width="100%" flexDirection="column">
+      <box flexDirection="row" justifyContent="space-between" width="100%">
+        <text fg={statusTheme().accent}>
+          <b>GO</b>
+        </text>
+        <Show
+          when={error()}
+          fallback={
+            <Show when={rows().some((row) => row.resetIn)}>
+              <text fg={statusTheme().muted}>resets in</text>
+            </Show>
+          }
+        >
+          <text fg={error() === LOADING ? statusTheme().muted : statusTheme().error}>{error()}</text>
+        </Show>
+      </box>
+      {/* While `rows()` is empty there is nothing to add: the header carries "loading..." or the error. */}
+      <For each={rows()}>
+        {(row) => (
+          <box flexDirection="row" justifyContent="space-between" width="100%">
+            <box flexDirection="row">
+              <text fg={labelColor()}>{row.label.padEnd(LABEL_WIDTH)}</text>
+              <ProgressBar
+                percent={row.percent}
+                fill={toneColor(row.tone)}
+                track={statusTheme().track}
+              />
+            </box>
+            <Show when={row.resetIn}>
+              <text fg={statusTheme().muted}>{row.resetIn}</text>
+            </Show>
+          </box>
+        )}
+      </For>
+    </box>
   );
 }
 

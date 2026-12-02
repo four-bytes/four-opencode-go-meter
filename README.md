@@ -39,23 +39,20 @@ wk     12                    3d 4h
 mo     41                     12d
 ```
 
-One row per limit, rendered by the shared `UsageMeter` / `MeterRow` / `PercentBar`
-components from `@four-bytes/opencode-plugin-lib/tui-components-v2`. That is the V2
-subpath of the shared lib: bound to plain `solid-js` + `@opentui/solid`, so the plugin no
-longer inlines its own bar. The bar cells are background-coloured, so only the centred
-percentage and the label show up as text in the snippet above.
+One row per limit, rendered locally in `src/tui.tsx` with OpenTUI boxes and text cells. From
+`@four-bytes/opencode-plugin-lib` the plugin takes only `statusThemeFromOpencode(context.theme)`,
+the pure theme resolver — the lib's components cannot be used from a plugin package under V2
+(see the `0.3.2` entry in [HISTORY.md](HISTORY.md)). The bar cells are background-coloured, so
+only the percent and the label show up as text in the snippet above.
 
-Because the rows are drawn by those shared components, three details differ from the inline bar
-of 0.2.0: the percent label is a whole number without a `%` sign (`99.6` shows as `99`, never
-`100`), the last bar cell stays unfilled until `percent >= 100`, and the label uses the host's
-default text colour rather than a theme token. See the `0.3.0` entry in
-[HISTORY.md](HISTORY.md#030--2026-12-02) for the exact old and new behaviour.
+The percent label is a whole number without a `%` sign (`99.6` shows as `99`, and a meter
+below 100 % never shows `100`); the last bar cell stays on the track colour until
+`percent >= 100`.
 
-Colours come straight from the active theme via
-`statusThemeFromOpencode(context.theme)`, which resolves both the flat V1 tokens and the
-nested V2 ones (`text.feedback.*.base`, `text.muted`, `border.base`,
-`hue.accent[500]`): the title is drawn in the accent, the track in `border.base`, and the
-fill per meter in
+Colours come from the active theme: the title uses the accent, the track `border.base` and the
+label `text.base`; the bar colour resolves through the same helper, which maps both the flat V1
+tokens and the nested V2 ones (`text.feedback.*.base`, `text.muted`, `border.base`,
+`hue.accent[500]`). The fill per meter is
 
 - `text.feedback.success.base` — below 80 %
 - `text.feedback.warning.base` — 80 % or more
