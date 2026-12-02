@@ -1,5 +1,14 @@
 # History
 
+## 0.3.1 — 2026-12-02
+- Fixes the sidebar crash on the first frame — `Crashed in slotbar — no renderer found` (#17). The
+  shared `UsageMeter` emitted an empty `<text>` node for `emptyText=""`; an empty text node has no
+  renderable span, so the slot bar found no renderer and the whole TUI slot stayed dead.
+  `@four-bytes/opencode-plugin-lib` v0.15.1 gates the empty label on `emptyLabel().length > 0`
+  (four-bytes/four-opencode-plugin-lib#91) and no longer emits the node, so the dependency pin moves
+  from `#v0.15.0` to `#v0.15.1`. No plugin-side code change: `src/tui.tsx` still passes
+  `emptyText=""` because the header already carries the status.
+
 ## 0.3.0 — 2026-12-02
 - Sidebar renders the shared `UsageMeter` / `MeterRow` / `PercentBar` from
   `@four-bytes/opencode-plugin-lib/tui-components-v2` (plugin-lib v0.15.0) instead of the

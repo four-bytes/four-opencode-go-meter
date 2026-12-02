@@ -116,7 +116,7 @@ This library is **not published to npm** (the registry returns `404`). It is
 consumed straight from GitHub, pinned to a tag:
 
 ```json
-"@four-bytes/opencode-plugin-lib": "github:four-bytes/four-opencode-plugin-lib#v0.15.0"
+"@four-bytes/opencode-plugin-lib": "github:four-bytes/four-opencode-plugin-lib#v0.15.1"
 ```
 
 Installing this package therefore requires **read access to the
@@ -124,13 +124,13 @@ Installing this package therefore requires **read access to the
 credentials, but a private one requires a configured GitHub token for Bun to
 resolve the dependency.
 
-The pinned tag is treated as **immutable**: never move or delete `v0.15.0`.
-Consumers pin that exact tag, so re-tagging or removing it breaks their
-lockfiles and makes installs non-reproducible. `bun.lock` also records the
-commit the tag resolved to, so an install that reaches the same tag at a
-different commit will not match the lockfile. To upgrade, bump the pin in
-`package.json` and regenerate `bun.lock` (`bun install`), then commit both files
-together.
+The pinned tag is treated as **immutable**: never move or delete the tag a
+release pins — the current pin is `v0.15.1`. Consumers pin that exact tag, so
+re-tagging or removing it breaks their lockfiles and makes installs
+non-reproducible. `bun.lock` also records the commit the tag resolved to, so an
+install that reaches the same tag at a different commit will not match the
+lockfile. To upgrade, bump the pin in `package.json` and regenerate `bun.lock`
+(`bun install`), then commit both files together.
 
 ## Development
 
