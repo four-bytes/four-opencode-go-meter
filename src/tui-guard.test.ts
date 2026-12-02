@@ -14,7 +14,11 @@ const LIB = "@four-bytes/opencode-plugin-lib";
  *
  * The check is specifier-based, not value-based: it collects the module
  * specifier of every import/re-export form, so a namespace import, a re-export,
- * a bare side-effect import or a dynamic import cannot slip through.
+ * a bare side-effect import or a dynamic import cannot slip through. Dynamic
+ * specifiers may be quoted or a static template literal; a template literal with
+ * `${…}` is rejected outright, because it cannot be verified without running the
+ * code. (Comments and strings are not stripped — an `import(…)` inside them is
+ * read as if it were code.)
  */
 
 /** Component identifiers that only exist in the lib and must never be bound from it. */
@@ -38,6 +42,13 @@ interface Specifier {
 
 /** Every module specifier the source imports or re-exports, in any form. */
 function moduleSpecifiers(source: string): Specifier[] {
+  // A specifier built at runtime cannot be checked statically, and it is
+  // exactly what this guard exists to forbid: refuse it instead of skipping it.
+  const computed = /\b(?:import|require)\s*\(\s*`[^`]*\$\{/.exec(source);
+  if (computed) {
+    throw new Error(`computed module specifier is not allowed: ${JSON.stringify(computed[0])}`);
+  }
+
   const found: Specifier[] = [];
   const push = (specifier: string, clause = "") => found.push({ clause, specifier });
 
@@ -49,9 +60,10 @@ function moduleSpecifiers(source: string): Specifier[] {
   }
   // bare side-effect import: `import "m"`
   for (const match of source.matchAll(/\bimport\s*["']([^"']+)["']/g)) push(match[1]);
-  // dynamic `import("m")` and `require("m")`
-  for (const match of source.matchAll(/\b(?:import|require)\s*\(\s*["']([^"']+)["']\s*\)/g)) {
-    push(match[1]);
+  // dynamic `import("m")` / `import(`m`)` and `require("m")` / `require(`m`)`.
+  // A template literal is matched only when it holds no `${…}` (rejected above).
+  for (const match of source.matchAll(/\b(?:import|require)\s*\(\s*(?:["']([^"']+)["']|`([^`]*)`)\s*\)/g)) {
+    push(match[1] ?? match[2]);
   }
   return found;
 }
@@ -124,5 +136,39 @@ describe("src/tui.tsx lib imports", () => {
       if (!new RegExp(`\\b${name}\\b`).test(source)) continue;
       expect(local.has(name)).toBe(true);
     }
+  });
+});
+
+/**
+ * The guard is a regex over source text, so it can pass for the wrong reason.
+ * These mutations feed it exactly the shapes it must catch, and are the proof
+ * that the rule above is not vacuous.
+ */
+describe("guard self-proof: dynamic specifier mutations", () => {
+  const SUBPATH = `${LIB}/tui-components-v2`;
+
+  test("a backtick dynamic import is read and fails the package-root rule", () => {
+    const mutant = [
+      "export async function load() {",
+      "  return await import(`" + SUBPATH + "`);",
+      "}",
+      "const legacy = require(`" + SUBPATH + "`);",
+    ].join("\n");
+    const specifiers = moduleSpecifiers(mutant);
+    expect(specifiers.map((entry) => entry.specifier)).toEqual([SUBPATH, SUBPATH]);
+    // Same assertion as "every lib specifier is exactly the package root".
+    expect([...new Set(specifiers.map((entry) => entry.specifier))]).not.toEqual([LIB]);
+  });
+
+  test("a static backtick import of the package root is still accepted", () => {
+    const mutant = "const lib = await import(`" + LIB + "`);";
+    expect(moduleSpecifiers(mutant).map((entry) => entry.specifier)).toEqual([LIB]);
+  });
+
+  test("an interpolated dynamic specifier fails outright", () => {
+    // A computed specifier cannot be verified statically, so it is refused
+    // rather than silently skipped.
+    const mutant = "const lib = await import(`" + LIB + "/${name}`);";
+    expect(() => moduleSpecifiers(mutant)).toThrow(/computed module specifier/);
   });
 });

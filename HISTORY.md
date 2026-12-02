@@ -20,10 +20,13 @@
 - `@four-bytes/opencode-plugin-lib` is still used, but only for the pure
   `statusThemeFromOpencode(context.theme)`; the empty state is local too (the header already shows
   `loading...` or the error). A regression test reads `src/tui.tsx`, collects the module specifier
-  of every import, re-export, bare import, dynamic `import()` and `require()`, and fails unless
-  every lib specifier is exactly `@four-bytes/opencode-plugin-lib` (no `/tui-components-v2` or other
-  subpath) and `statusThemeFromOpencode` is the only value taken from it — so a lib component import
-  cannot come back unnoticed.
+  of every import, re-export, bare import, dynamic `import()` and `require()` — quoted or a static
+  template literal (``import(`…`)``) — and rejects an interpolated specifier outright, since it
+  cannot be checked statically. It fails unless every lib specifier is exactly
+  `@four-bytes/opencode-plugin-lib` (no `/tui-components-v2` or other subpath) and
+  `statusThemeFromOpencode` is the only value taken from it — so a lib component import cannot come
+  back unnoticed. Known limitation: the check is textual, so an `import()` written inside a comment
+  or string literal is read as if it were code.
 
 ## 0.3.1 — 2026-12-02
 - Fixes the sidebar crash on the first frame — `Crashed in slotbar — no renderer found` (#17). The
