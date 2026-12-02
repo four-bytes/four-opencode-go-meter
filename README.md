@@ -108,6 +108,30 @@ The Go API key is taken from the first source that has one:
 
 All found keys are tried in this order until one is not rejected with 401, so an expired key in one entry does not hide a valid one in another. A malformed `auth.json` is skipped. Older OpenCode 1.x TUI hosts also exposed a state dir, where `auth.json` could live as a fallback; the V2 TUI context exposes no state path, so neither the sidebar nor the `go_usage` tool passes one. `key-resolver.ts` still accepts a `stateDir` for other callers. Expired keys are not renewed by signing in again — create a new key in the OpenCode console.
 
+## Dependencies
+
+### Dependency: `@four-bytes/opencode-plugin-lib`
+
+This library is **not published to npm** (the registry returns `404`). It is
+consumed straight from GitHub, pinned to a tag:
+
+```json
+"@four-bytes/opencode-plugin-lib": "github:four-bytes/four-opencode-plugin-lib#v0.15.0"
+```
+
+Installing this package therefore requires **read access to the
+`four-bytes/four-opencode-plugin-lib` repository** — a public repo needs no
+credentials, but a private one requires a configured GitHub token for Bun to
+resolve the dependency.
+
+The pinned tag is treated as **immutable**: never move or delete `v0.15.0`.
+Consumers pin that exact tag, so re-tagging or removing it breaks their
+lockfiles and makes installs non-reproducible. `bun.lock` also records the
+commit the tag resolved to, so an install that reaches the same tag at a
+different commit will not match the lockfile. To upgrade, bump the pin in
+`package.json` and regenerate `bun.lock` (`bun install`), then commit both files
+together.
+
 ## Development
 
 ```bash
