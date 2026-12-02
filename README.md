@@ -11,11 +11,20 @@ OpenCode Go has three limits: a rolling 5-hour window, a weekly limit and a mont
 
 ## Quickstart
 
+OpenCode V2 loads both parts (server tool + TUI sidebar) from one entry:
+
+```jsonc
+// ~/.config/opencode/cli.json
+{ "plugins": ["/home/user/four-opencode-go-meter"] }
+```
+
+OpenCode V1:
+
 ```jsonc
 // ~/.config/opencode/opencode.json — server part (go_usage tool)
 { "plugin": ["/home/user/four-opencode-go-meter/"] }
 
-// ~/.config/opencode/tui.json — TUI part (sidebar)
+// ~/.config/opencode/tui.json — TUI part (sidebar, V1 TUI API)
 { "plugin": ["/home/user/four-opencode-go-meter"] }
 ```
 
@@ -24,17 +33,37 @@ Restart opencode.
 ## TUI Sidebar
 
 ```
-GO
-5h  [███ 30.0% ░░░]   2h 10m
-wk  [█ 12.0% ░░░░░]   1d 11h
-mo  [████ 40.0% ░░]  18d 11h
+GO                        resets in
+5h     30                   2h 10m
+wk     12                    3d 4h
+mo     41                     12d
 ```
 
-One bar per limit, using the shared `ProgressBar` from `@four-bytes/opencode-plugin-lib` (centred percent label, black or white by contrast). Colours come from the active opencode theme: title in `accent` (as in deepseek-meter), labels in `text`, reset times in `textMuted`, the track in `backgroundElement` (mapping via `statusThemeFromOpencode` from the lib, ≥ v0.13.0), the fill per meter in
+One row per limit, rendered by the shared `UsageMeter` / `MeterRow` / `PercentBar`
+components from `@four-bytes/opencode-plugin-lib/tui-components-v2`. That is the V2
+subpath of the shared lib: bound to plain `solid-js` + `@opentui/solid`, so the plugin no
+longer inlines its own bar. The bar cells are background-coloured, so only the centred
+percentage and the label show up as text in the snippet above.
 
-- `success` — below 80 %
-- `warning` — 80 % or more
-- `error` — limit used up (`rate-limited`)
+Because the rows are drawn by those shared components, three details differ from the inline bar
+of 0.2.0: the percent label is a whole number without a `%` sign (`99.6` shows as `99`, never
+`100`), the last bar cell stays unfilled until `percent >= 100`, and the label uses the host's
+default text colour rather than a theme token. See the `0.3.0` entry in
+[HISTORY.md](HISTORY.md#030--2026-12-02) for the exact old and new behaviour.
+
+Colours come straight from the active theme via
+`statusThemeFromOpencode(context.theme)`, which resolves both the flat V1 tokens and the
+nested V2 ones (`text.feedback.*.base`, `text.muted`, `border.base`,
+`hue.accent[500]`): the title is drawn in the accent, the track in `border.base`, and the
+fill per meter in
+
+- `text.feedback.success.base` — below 80 %
+- `text.feedback.warning.base` — 80 % or more
+- `text.feedback.error.base` — limit used up (`rate-limited`)
+
+Requires the OpenCode **V2** TUI API (`@opencode/plugin/tui`). The TUI entry
+uses `@opentui/core` / `@opentui/solid` `>= 0.8` as peer dependencies; the
+devDependencies pin `0.9.9`, the version OpenCode 2.4.3 ships.
 
 Refreshes on start and after assistant messages (at most every 30 s).
 
@@ -62,8 +91,11 @@ Example rule for an orchestrator agent: *before delegating to an `opencode-go/*`
 | `extraUsage` | `false` | Set to `true` when extra usage is enabled on the Go account. An exhausted limit then keeps `available: yes` (with an `extra usage: active` line) and its bar turns `warning` instead of `error`. The usage endpoint does not report this setting, so it has to be configured. |
 
 ```jsonc
-// opencode.json and tui.json
+// opencode.json and tui.json (V1)
 { "plugin": [["/home/user/four-opencode-go-meter/", { "extraUsage": true }]] }
+
+// cli.json (V2)
+{ "plugins": [{ "package": "/home/user/four-opencode-go-meter", "options": { "extraUsage": true } }] }
 ```
 
 ## Configuration
@@ -71,11 +103,10 @@ Example rule for an orchestrator agent: *before delegating to an `opencode-go/*`
 The Go API key is taken from the first source that has one:
 
 1. `auth.json` in the opencode data dir, entry `opencode-go`, then `opencode` (a new console key may land there) — `$XDG_DATA_HOME/opencode/auth.json`, default `~/.local/share/opencode/auth.json` (written by `opencode auth login` → OpenCode Go)
-2. `auth.json` in the opencode state dir (fallback)
-3. `~/.secrets/opencode-go-key` (plain text file)
-4. Environment variable `OPENCODE_GO_API_KEY`, then `OPENCODE_API_KEY`
+2. `~/.secrets/opencode-go-key` (plain text file)
+3. Environment variable `OPENCODE_GO_API_KEY`, then `OPENCODE_API_KEY`
 
-All found keys are tried in this order until one is not rejected with 401, so an expired key in one entry does not hide a valid one in another. A malformed `auth.json` is skipped. The state-dir fallback (2) is only available to the sidebar; the `go_usage` tool runs in the server process, which has no state path, and uses 1, 3 and 4. Expired keys are not renewed by signing in again — create a new key in the OpenCode console.
+All found keys are tried in this order until one is not rejected with 401, so an expired key in one entry does not hide a valid one in another. A malformed `auth.json` is skipped. Older OpenCode 1.x TUI hosts also exposed a state dir, where `auth.json` could live as a fallback; the V2 TUI context exposes no state path, so neither the sidebar nor the `go_usage` tool passes one. `key-resolver.ts` still accepts a `stateDir` for other callers. Expired keys are not renewed by signing in again — create a new key in the OpenCode console.
 
 ## Development
 
