@@ -45,6 +45,12 @@ subpath of the shared lib: bound to plain `solid-js` + `@opentui/solid`, so the 
 longer inlines its own bar. The bar cells are background-coloured, so only the centred
 percentage and the label show up as text in the snippet above.
 
+Because the rows are drawn by those shared components, three details differ from the inline bar
+of 0.2.0: the percent label is a whole number without a `%` sign (`99.6` shows as `99`, never
+`100`), the last bar cell stays unfilled until `percent >= 100`, and the label uses the host's
+default text colour rather than a theme token. See the `0.3.0` entry in
+[HISTORY.md](HISTORY.md#030--2026-12-02) for the exact old and new behaviour.
+
 Colours come straight from the active theme via
 `statusThemeFromOpencode(context.theme)`, which resolves both the flat V1 tokens and the
 nested V2 ones (`text.feedback.*.base`, `text.muted`, `border.base`,

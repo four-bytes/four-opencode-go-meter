@@ -13,6 +13,20 @@
   `success|warning|error` → `ok|warn|error`, `resetIn` → `trailing`. The header keeps the error
   text or a muted "resets in"; `emptyText=""` because the header already carries the status.
 
+### Sidebar rendering changes
+
+The shared components do not expose the hooks the inline bar had, so three user-visible details
+differ from 0.2.0:
+
+- **Percent label:** `PercentBar` renders `formatPercent()` — a whole number **without** the `%`
+  sign, and `99.6` renders `99` (a meter below 100 % never shows `100`). The old inline bar
+  rendered `99.6%` centred. The lib exposes no format prop to restore the old text.
+- **Bar fill:** below 100 % the last cell stays in the track colour; only `percent >= 100` fills
+  the whole bar. The old bar filled `round(pct / 100 * 12)` cells, i.e. all 12 at 99.6 %.
+- **Label colour:** `MeterRow` renders the label without an explicit `fg`, so it inherits the
+  host's default text colour. `StatusTheme` has no `text.base` token, so the old
+  `theme().text.base` cannot be preserved through the shared component.
+
 ## 0.2.0 — 2026-12-02
 - Ported the TUI sidebar to the OpenCode V2 TUI API (`@opencode/plugin/tui`):
   `Plugin.define({ id, setup })` + `context.ui.slot({ append: "sidebar.content" })` (#12).
