@@ -1,5 +1,26 @@
 # History
 
+## 0.3.2 — 2026-12-02
+- Fixes the sidebar crash `Crashed in slotbar — no renderer found` (#19). Under the V2 TUI API the
+  lib's components cannot be used from a plugin package: a package under `node_modules` does not
+  get its `@opentui/solid` / `solid-js` specifiers rewritten by the host, so the
+  `tui-components-v2` bundle imports plain `@opentui/solid/jsx-runtime` and resolves it from the
+  plugin's own `node_modules`. Two instances end up loaded
+  (`hostSolid.createElement !== pkgSolid.createElement`), the bundle's `RenderableContext` is not
+  the host's, and `createElement` throws no renderer found. `0.3.1` fixed a real but different bug
+  (the empty `<text>`); the GO row still crashed.
+- Rendering moved back into `src/tui.tsx`: `ProgressBar`, `centerText`, `percentLabel`,
+  `readableOn` and the header/row markup are local. The documented 0.3.0 semantics are kept — whole
+  percent without `%`, `99.6` renders `99` and a meter below 100 % never shows `100`, the last bar
+  cell stays on the track colour below 100 %, `padEnd(3)` labels, the trailing reset text
+  right-aligned in the muted colour.
+- The label colour is back on `theme().text.base`, so the 0.3.0 deviation (host default colour) is
+  gone.
+- `@four-bytes/opencode-plugin-lib` is still used, but only for the pure
+  `statusThemeFromOpencode(context.theme)`; the empty state is local too (the header already shows
+  `loading...` or the error). A regression test reads `src/tui.tsx` and fails on any other lib
+  import, so `UsageMeter` cannot come back unnoticed.
+
 ## 0.3.1 — 2026-12-02
 - Fixes the sidebar crash on the first frame — `Crashed in slotbar — no renderer found` (#17). The
   shared `UsageMeter` emitted an empty `<text>` node for `emptyText=""`; an empty text node has no
