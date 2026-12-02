@@ -33,13 +33,23 @@ Restart opencode.
 ## TUI Sidebar
 
 ```
-GO
-5h  [███ 30.0% ░░░]   2h 10m
-wk  [█ 12.0% ░░░░░]   1d 11h
-mo  [████ 40.0% ░░]  18d 11h
+GO                        resets in
+5h     30                   2h 10m
+wk     12                    3d 4h
+mo     41                     12d
 ```
 
-One bar per limit, drawn by a small built-in `ProgressBar` (centred percent label, black or white by contrast). The OpenCode 2.x TUI API ships OpenTUI 0.9, so the shared `ProgressBar` from `@four-bytes/opencode-plugin-lib` — built on the V1 plugin host's virtual OpenTUI modules — is no longer used. Colours come from the active V2 theme: title in `hue.accent[500]` (as in deepseek-meter), labels in `text.base`, reset times in `text.muted`, the track in `border.base`, the fill per meter in
+One row per limit, rendered by the shared `UsageMeter` / `MeterRow` / `PercentBar`
+components from `@four-bytes/opencode-plugin-lib/tui-components-v2`. That is the V2
+subpath of the shared lib: bound to plain `solid-js` + `@opentui/solid`, so the plugin no
+longer inlines its own bar. The bar cells are background-coloured, so only the centred
+percentage and the label show up as text in the snippet above.
+
+Colours come straight from the active theme via
+`statusThemeFromOpencode(context.theme)`, which resolves both the flat V1 tokens and the
+nested V2 ones (`text.feedback.*.base`, `text.muted`, `border.base`,
+`hue.accent[500]`): the title is drawn in the accent, the track in `border.base`, and the
+fill per meter in
 
 - `text.feedback.success.base` — below 80 %
 - `text.feedback.warning.base` — 80 % or more

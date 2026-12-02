@@ -1,70 +1,60 @@
 /** @jsxImportSource @opentui/solid */
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 Four Flames GmbH & Co. KG
-import { createEffect, createMemo, createSignal, For, onMount, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, onMount } from "solid-js";
 import { Plugin } from "@opencode/plugin/tui";
-import type { RGBA } from "@opentui/core";
+import {
+  statusThemeFromOpencode,
+  UsageMeter,
+  type MeterItem,
+  type MeterTone,
+} from "@four-bytes/opencode-plugin-lib/tui-components-v2";
 import { defaultKeySources, findGoKeys } from "./key-resolver.js";
 import { fetchUsageWithKeys, formatError, meterRows, type MeterRow, type UsageResult } from "./usage.js";
 
 const MIN_REFRESH_INTERVAL_MS = 30_000;
 const BAR_WIDTH = 12;
+const LABEL_WIDTH = 3;
+/** Placeholder status text until the first fetch settles. */
+const LOADING = "loading...";
 
-function centerText(value: string, width: number): string {
-  if (value.length >= width) return value.slice(0, width);
-  const left = Math.floor((width - value.length) / 2);
-  return " ".repeat(left) + value + " ".repeat(width - value.length - left);
-}
+/** `MeterRow.tone` (our view model) → the shared components' `MeterTone`. */
+const TONE: Record<MeterRow["tone"], MeterTone> = {
+  success: "ok",
+  warning: "warn",
+  error: "error",
+};
 
-/** Black or white, whichever contrasts better on `color` (simple perceived brightness). */
-function readableOn(color: RGBA): string {
-  const [r, g, b] = color.toInts();
-  return 0.299 * r + 0.587 * g + 0.114 * b > 140 ? "#000000" : "#ffffff";
-}
-
-/**
- * Minimal progress bar: one cell per percent step, filled in `fill` up to
- * `percent`, the rest in `track`, the percentage centred across the cells.
- */
-function ProgressBar(props: { percent: number; fill: RGBA; track: RGBA }) {
-  const filled = createMemo(() =>
-    Math.round((Math.max(0, Math.min(100, props.percent)) / 100) * BAR_WIDTH),
-  );
-  const label = createMemo(() => centerText(`${props.percent.toFixed(1)}%`, BAR_WIDTH));
-  const fillFg = createMemo(() => readableOn(props.fill));
-  const trackFg = createMemo(() => readableOn(props.track));
-
-  return (
-    <box flexDirection="row">
-      <For each={Array.from(label())}>
-        {(char, index) => (
-          <box backgroundColor={index() < filled() ? props.fill : props.track}>
-            <text fg={index() < filled() ? fillFg() : trackFg()}>{char}</text>
-          </box>
-        )}
-      </For>
-    </box>
-  );
+function toMeterItem(row: MeterRow): MeterItem {
+  return {
+    label: row.label,
+    percent: row.percent,
+    tone: TONE[row.tone],
+    trailing: row.resetIn,
+  };
 }
 
 function GoView(props: { context: Plugin.Context; sessionID?: string; extraUsage: boolean }) {
-  const theme = () => props.context.theme;
-
-  const accent = () => theme().hue.accent[500];
-  const text = () => theme().text.base;
-  const muted = () => theme().text.muted;
-  const track = () => theme().border.base;
-  const toneColor = (tone: MeterRow["tone"]) => {
-    const feedback = theme().text.feedback;
-    return tone === "success"
-      ? feedback.success.base
-      : tone === "warning"
-        ? feedback.warning.base
-        : feedback.error.base;
-  };
+  // `context.theme` is not signal-backed: one resolution per mount is enough,
+  // and the memo keeps the hex conversion out of the per-cell paint path.
+  const theme = createMemo(() => statusThemeFromOpencode(props.context.theme));
 
   const [rows, setRows] = createSignal<MeterRow[]>([]);
-  const [error, setError] = createSignal<string | undefined>("loading...");
+  const [error, setError] = createSignal<string | undefined>(LOADING);
+  const items = createMemo(() => rows().map(toMeterItem));
+
+  /** Header right side: the failure text, else "resets in" when we show countdowns. */
+  const status = createMemo(() => {
+    const failure = error();
+    if (failure) return failure;
+    return rows().some((row) => row.resetIn) ? "resets in" : undefined;
+  });
+
+  /** "loading..." is not a failure yet, so only settled errors are red. */
+  const statusTone = createMemo<"muted" | MeterTone>(() => {
+    const failure = error();
+    return failure && failure !== LOADING ? "error" : "muted";
+  });
 
   let lastFetch = 0;
 
@@ -115,36 +105,17 @@ function GoView(props: { context: Plugin.Context; sessionID?: string; extraUsage
   });
 
   return (
-    <box width="100%" flexDirection="column">
-      <box flexDirection="row" justifyContent="space-between" width="100%">
-        <text fg={accent()}>
-          <b>GO</b>
-        </text>
-        <Show
-          when={error()}
-          fallback={
-            <Show when={rows().some((r) => r.resetIn)}>
-              <text fg={muted()}>resets in</text>
-            </Show>
-          }
-        >
-          <text fg={error() === "loading..." ? muted() : toneColor("error")}>{error()}</text>
-        </Show>
-      </box>
-      <For each={rows()}>
-        {(row) => (
-          <box flexDirection="row" justifyContent="space-between" width="100%">
-            <box flexDirection="row">
-              <text fg={text()}>{row.label.padEnd(3)}</text>
-              <ProgressBar percent={row.percent} fill={toneColor(row.tone)} track={track()} />
-            </box>
-            <Show when={row.resetIn}>
-              <text fg={muted()}>{row.resetIn}</text>
-            </Show>
-          </box>
-        )}
-      </For>
-    </box>
+    <UsageMeter
+      title="GO"
+      items={items}
+      status={status()}
+      statusTone={statusTone()}
+      theme={theme()}
+      barWidth={BAR_WIDTH}
+      labelWidth={LABEL_WIDTH}
+      // the header already carries the failure text — no "no data" line under it
+      emptyText=""
+    />
   );
 }
 

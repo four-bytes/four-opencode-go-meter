@@ -1,5 +1,18 @@
 # History
 
+## 0.3.0 — 2026-12-02
+- Sidebar renders the shared `UsageMeter` / `MeterRow` / `PercentBar` from
+  `@four-bytes/opencode-plugin-lib/tui-components-v2` (plugin-lib v0.15.0) instead of the
+  inlined `ProgressBar`, `centerText` and `readableOn` (#12). Their reason for existing is gone:
+  the V2 subpath is bound to plain `solid-js` + `@opentui/solid` instead of the V1 host's
+  virtual OpenTUI modules.
+- Theme colours resolve through `statusThemeFromOpencode(context.theme)`, which covers the flat
+  V1 tokens and the nested V2 ones — no hand-written `theme().text.base`, `hue.accent[500]` or
+  `border.base` reads remain.
+- `MeterRow` maps onto the shared `MeterItem`: `label`, `percent`, tone
+  `success|warning|error` → `ok|warn|error`, `resetIn` → `trailing`. The header keeps the error
+  text or a muted "resets in"; `emptyText=""` because the header already carries the status.
+
 ## 0.2.0 — 2026-12-02
 - Ported the TUI sidebar to the OpenCode V2 TUI API (`@opencode/plugin/tui`):
   `Plugin.define({ id, setup })` + `context.ui.slot({ append: "sidebar.content" })` (#12).
