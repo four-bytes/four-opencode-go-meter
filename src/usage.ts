@@ -148,10 +148,22 @@ export function isAvailable(usage: Usage, extraUsage = false): boolean {
   });
 }
 
-/** Display value: whole percent, but never shows 100 % for a meter that is not used up. */
-export function displayPercent(m: Meter): number {
-  const r = Math.round(m.percent);
-  return r === 100 && m.percent < 100 ? 99 : r;
+/**
+ * Clamps to 0–100 and maps non-finite input to 0 — mirroring the lib's `formatPercent`,
+ * so a stray `NaN` never reaches a bar or label.
+ */
+export function clampPercent(percent: number): number {
+  return Number.isFinite(percent) ? Math.max(0, Math.min(100, percent)) : 0;
+}
+
+/**
+ * Display value: whole percent, but never shows 100 % for a meter that is not used up.
+ * Accepts a bare number so the TUI can reuse it for its bar label.
+ */
+export function displayPercent(m: Meter | number): number {
+  const percent = clampPercent(typeof m === "number" ? m : m.percent);
+  const r = Math.round(percent);
+  return r === 100 && percent < 100 ? 99 : r;
 }
 
 /** Highest used percent across all meters. */

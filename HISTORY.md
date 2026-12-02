@@ -9,8 +9,9 @@
   (`hostSolid.createElement !== pkgSolid.createElement`), the bundle's `RenderableContext` is not
   the host's, and `createElement` throws no renderer found. `0.3.1` fixed a real but different bug
   (the empty `<text>`); the GO row still crashed.
-- Rendering moved back into `src/tui.tsx`: `ProgressBar`, `centerText`, `percentLabel`,
-  `readableOn` and the header/row markup are local. The documented 0.3.0 semantics are kept — whole
+- Rendering moved back into `src/tui.tsx`: `ProgressBar`, `centerText`, `readableOn` and the
+  header/row markup are local; the percent label reuses `displayPercent` from `usage.ts`. The
+  documented 0.3.0 semantics are kept — whole
   percent without `%`, `99.6` renders `99` and a meter below 100 % never shows `100`, the last bar
   cell stays on the track colour below 100 %, `padEnd(3)` labels, the trailing reset text
   right-aligned in the muted colour.
@@ -18,8 +19,11 @@
   gone.
 - `@four-bytes/opencode-plugin-lib` is still used, but only for the pure
   `statusThemeFromOpencode(context.theme)`; the empty state is local too (the header already shows
-  `loading...` or the error). A regression test reads `src/tui.tsx` and fails on any other lib
-  import, so `UsageMeter` cannot come back unnoticed.
+  `loading...` or the error). A regression test reads `src/tui.tsx`, collects the module specifier
+  of every import, re-export, bare import, dynamic `import()` and `require()`, and fails unless
+  every lib specifier is exactly `@four-bytes/opencode-plugin-lib` (no `/tui-components-v2` or other
+  subpath) and `statusThemeFromOpencode` is the only value taken from it — so a lib component import
+  cannot come back unnoticed.
 
 ## 0.3.1 — 2026-12-02
 - Fixes the sidebar crash on the first frame — `Crashed in slotbar — no renderer found` (#17). The

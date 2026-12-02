@@ -5,7 +5,7 @@ import { createEffect, createMemo, createSignal, For, onMount, Show } from "soli
 import { Plugin } from "@opencode/plugin/tui";
 import { statusThemeFromOpencode } from "@four-bytes/opencode-plugin-lib";
 import { defaultKeySources, findGoKeys } from "./key-resolver.js";
-import { fetchUsageWithKeys, formatError, meterRows, type MeterRow, type UsageResult } from "./usage.js";
+import { clampPercent, displayPercent, fetchUsageWithKeys, formatError, meterRows, type MeterRow, type UsageResult } from "./usage.js";
 
 const MIN_REFRESH_INTERVAL_MS = 30_000;
 const BAR_WIDTH = 12;
@@ -20,20 +20,14 @@ const LOADING = "loading...";
  * second `@opentui/solid` instance and `createElement` finds no renderer.
  * Only the pure `statusThemeFromOpencode` helper is safe to reuse, so it comes
  * from the lib root (which imports no JSX runtime); the guard test in
- * `tui-guard.test.ts` enforces that.
+ * `tui-guard.test.ts` enforces that every lib specifier is exactly the root and
+ * that `statusThemeFromOpencode` is the only value taken from it.
  */
 
 function centerText(value: string, width: number): string {
   if (value.length >= width) return value.slice(0, width);
   const left = Math.floor((width - value.length) / 2);
   return " ".repeat(left) + value + " ".repeat(width - value.length - left);
-}
-
-/** Whole percent: `99.6` renders `99`, and a meter below 100 % never shows `100`. */
-function percentLabel(percent: number): string {
-  const clamped = Math.max(0, Math.min(100, percent));
-  const rounded = Math.round(clamped);
-  return String(rounded === 100 && clamped < 100 ? 99 : rounded);
 }
 
 /** Black or white, whichever contrasts better on the `#rrggbb` cell colour. */
@@ -54,11 +48,11 @@ function readableOn(hex: string): string {
  */
 function ProgressBar(props: { percent: number; fill: string; track: string }) {
   const filled = createMemo(() => {
-    const pct = Math.max(0, Math.min(100, props.percent));
+    const pct = clampPercent(props.percent);
     const cells = Math.round((pct / 100) * BAR_WIDTH);
     return pct >= 100 ? BAR_WIDTH : Math.min(cells, BAR_WIDTH - 1);
   });
-  const label = createMemo(() => centerText(percentLabel(props.percent), BAR_WIDTH));
+  const label = createMemo(() => centerText(String(displayPercent(props.percent)), BAR_WIDTH));
   const fillFg = createMemo(() => readableOn(props.fill));
   const trackFg = createMemo(() => readableOn(props.track));
 
