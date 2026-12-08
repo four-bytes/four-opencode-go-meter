@@ -40,7 +40,7 @@ mo     41                     12d
 ```
 
 One row per limit, rendered locally in `src/tui.tsx` with OpenTUI boxes and text cells. From
-`@four-bytes/opencode-plugin-lib` the plugin takes only `statusThemeFromOpencode(context.theme)`,
+`@four-bytes/opencode-plugin-lib` the plugin takes only `statusThemeFromOpencode(theme)`,
 the pure theme resolver — the lib's components cannot be used from a plugin package under V2
 (see the `0.3.2` entry in [HISTORY.md](HISTORY.md)). The bar cells are background-coloured, so
 only the percent and the label show up as text in the snippet above.
@@ -58,11 +58,14 @@ tokens and the nested V2 ones (`text.feedback.*.base`, `text.muted`, `border.bas
 - `text.feedback.warning.base` — 80 % or more
 - `text.feedback.error.base` — limit used up (`rate-limited`)
 
-Requires the OpenCode **V2** TUI API (`@opencode/plugin/tui`). The TUI entry
-uses `@opentui/core` / `@opentui/solid` `>= 0.8` as peer dependencies; the
-devDependencies pin `0.9.9`, the version OpenCode 2.4.3 ships.
+The sidebar is one `./tui` entry with both halves: V1 registers the `sidebar_content` slot from
+`tui.json`, V2 claims `sidebar.content` from `cli.json`. The V2 half requires the OpenCode
+**V2** TUI API (`@opencode/plugin/tui`); the V1 half uses the V1 TUI plugin API and needs no V2
+module at runtime. The entry uses `@opentui/core` / `@opentui/solid` `>= 0.8` as peer
+dependencies; the devDependencies pin `0.9.9`, the version OpenCode 2.4.3 ships.
 
-Refreshes on start and after assistant messages (at most every 30 s).
+Refreshes on start and after assistant messages (at most every 30 s) on V2; V1 has no
+session/message API, so the row refreshes on mount and every 30 s.
 
 Error states: `NO KEY`, `KEY ERROR <code>` (key file exists but is unreadable), `INVALID KEY` (401, e.g. expired key), `NO GO SUBSCRIPTION` (403), `API <status>`, `BAD RESPONSE`, `unreachable`.
 

@@ -85,8 +85,12 @@ echo "== Manual check on your live V1 (not run here) =="
 cat <<'CHECKLIST'
 After merge + restart of OpenCode 1.19.6 (the plugin is loaded from the main checkout, so this
 script never points opencode at the worktree):
-  1. The sidebar block still shows 5h / wk / mo bars with reset countdowns (TUI entry untouched).
-  2. In a session, the agent can call the go_usage tool; first line is "available: yes|no|unknown".
+  1. V1 sidebar (tui.json active): the GO block shows the 5h / wk / mo bars with reset countdowns
+     and refreshes within 30 s on its own (no tool call). An empty sidebar means the `tui` export
+     registered no `sidebar_content` slot — check the opencode log for this plugin id.
+  2. V1 tool (opencode.json active): in a session the agent can call go_usage; first line is
+     "available: yes|no|unknown".
   3. No plugin-load error in the opencode log; tool name is exactly go_usage.
-  4. On V2 the same tool appears once (no duplicate) and its input takes no arguments.
+  4. V2 (cli.json active): the same sidebar block and tool appear once each (no duplicate rows),
+     and the sidebar refreshes after an assistant message.
 CHECKLIST

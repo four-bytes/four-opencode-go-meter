@@ -1,5 +1,23 @@
 # History
 
+## 0.3.3 — 2026-12-08
+- Restores the V1 TUI sidebar (#126). Since 0.3.0 `src/tui.tsx` exported only the V2
+  `Plugin.define` form, so `tui.json` on OpenCode 1.19.6 registered no `sidebar_content` slot:
+  `go_usage` worked, the sidebar stayed empty. The module now carries both halves under the same
+  `id` — `setup` for V2 (`sidebar.content`), `tui: TuiPlugin` for V1 (`api.slots.register`, order
+  60, `sidebar_content`) — plus the `GoHost` / `hostFromV1` theme adapter from the sibling
+  fixes. `@opencode-ai/plugin/tui` is imported type-only, so it stays out of the runtime bundle.
+- One view body for both hosts: V2 keeps its assistant-message refresh and 30 s throttle, V1 has
+  no session/message reader and polls on mount plus a throttled 30 s interval whose timer is
+  cleared in `onCleanup`. `extraUsage` still comes from the V1 plugin options and from
+  `context.options` on V2.
+- `README.md` no longer contradicts itself: the "Requires the OpenCode V2 TUI API" sentence now
+  names the V2 half only; V1 = `opencode.json` (tool) + `tui.json` (sidebar), V2 = `cli.json`
+  (both).
+- New `src/tui-v1.test.ts` locks the dual export: default carries `id`/`setup`/`tui`, the V1 entry
+  registers exactly one slot with `order === 60` and the key `sidebar_content`, V2 `setup` claims
+  `sidebar.content` once and returns its handle.
+
 ## 0.3.2 — 2026-12-02
 - Fixes the sidebar crash `Crashed in slotbar — no renderer found` (#19). Under the V2 TUI API the
   lib's components cannot be used from a plugin package: a package under `node_modules` does not
