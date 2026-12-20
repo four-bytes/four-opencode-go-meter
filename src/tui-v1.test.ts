@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Four Flames GmbH & Co. KG
 import { describe, expect, test } from "bun:test";
 import type { TuiPluginApi, TuiPluginMeta } from "@opencode-ai/plugin/tui";
-import tuiModule, { tui, v2Plugin } from "./tui.jsx";
+import tuiModule, { tui, v2Plugin } from "./tui.js";
 
 interface RegisteredSlots {
   order?: number;

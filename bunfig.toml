@@ -3,3 +3,6 @@ exact = true
 
 [test]
 root = "src"
+# The lib's ./tui-components bundle imports the host virtual Solid/jsx-runtime
+# ids; register the official runtime module mapping so tests can load src/tui.ts.
+preload = ["@opentui/solid/runtime-plugin-support"]
