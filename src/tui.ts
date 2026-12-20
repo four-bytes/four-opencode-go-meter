@@ -6,8 +6,12 @@ import { jsx, jsxs } from "@opentui/solid/jsx-runtime";
 // V2 `Plugin` below is a value import.
 import type { TuiPlugin, TuiPluginApi, TuiThemeCurrent } from "@opencode-ai/plugin/tui";
 import { Plugin } from "@opencode/plugin/tui";
-import { statusThemeFromOpencode } from "@four-bytes/opencode-plugin-lib";
-import type { OpencodeThemeColors } from "@four-bytes/opencode-plugin-lib";
+import { statusThemeFromOpencode, toHexColor } from "@four-bytes/opencode-plugin-lib";
+import type {
+  OpencodeColor,
+  OpencodeThemeColors,
+  StatusTheme,
+} from "@four-bytes/opencode-plugin-lib";
 import { PercentBar } from "@four-bytes/opencode-plugin-lib/tui-components";
 import type { MeterTone } from "@four-bytes/opencode-plugin-lib/tui-components";
 import { defaultKeySources, findGoKeys } from "./key-resolver.js";
@@ -56,6 +60,12 @@ const TONE: Record<MeterRow["tone"], MeterTone> = {
 // nested second, so no per-host colour mapping lives in this file. The label
 // colour is the one place with different shapes (`text` vs `text.base`), so the
 // adapter carries it resolved.
+//
+// The library maps `track` to `backgroundElement` (V1) or `border.base` (V2),
+// which on the default dark V1 theme is #1e1e1e against a #141414 sidebar —
+// too close to tell apart. Resolve a clearly distinct track from the host's
+// pane/border tokens instead, falling back to a fixed grey when the theme does
+// not provide one.
 
 export type GoHost = {
   readonly theme: OpencodeThemeColors | TuiThemeCurrent;
@@ -63,11 +73,117 @@ export type GoHost = {
   readonly label: string | TuiThemeCurrent["text"];
 };
 
+/** Fixed grey-ish track when no theme token stands out from the pane. */
+const FALLBACK_TRACKS = ["#3c3c3c", "#5a5a5a", "#242424"] as const;
+/** Minimum WCAG relative-luminance difference against the pane background. */
+const MIN_TRACK_LUMINANCE_DELTA = 0.02;
+
+// Candidate order: V1 flat border tokens, then V2 nested border/raised tokens.
+const TRACK_CANDIDATES: readonly (readonly string[])[] = [
+  ["border"],
+  ["border", "base"],
+  ["borderSubtle"],
+  ["background", "raised", "max"],
+  ["backgroundElement"],
+  ["background", "raised", "high"],
+];
+
+// Pane colour the sidebar sits on: V1 backgroundPanel → background,
+// V2 background.raised.base → background.base.
+const PANE_BACKGROUND_PATHS: readonly (readonly string[])[] = [
+  ["backgroundPanel"],
+  ["background", "raised", "base"],
+  ["background"],
+  ["background", "base"],
+];
+
+const BASE_BACKGROUND_PATHS: readonly (readonly string[])[] = [
+  ["background"],
+  ["background", "base"],
+];
+
+type ThemeNode = Record<string, unknown>;
+
+function isThemeNode(value: unknown): value is ThemeNode {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function tokenAt(root: unknown, path: readonly string[]): unknown {
+  let current = root;
+  for (const key of path) {
+    if (!isThemeNode(current)) return undefined;
+    current = current[key];
+  }
+  return current;
+}
+
+function hexAt(root: unknown, path: readonly string[]): string {
+  const raw = tokenAt(root, path);
+  if (raw === undefined || raw === null) return "";
+  return toHexColor(raw as OpencodeColor, "");
+}
+
+function firstHexAt(root: unknown, paths: readonly (readonly string[])[]): string {
+  for (const path of paths) {
+    const hex = hexAt(root, path);
+    if (hex) return hex;
+  }
+  return "";
+}
+
+function normalizeHex(hex: string): string {
+  const value = hex.trim().toLowerCase();
+  const short = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/.exec(value);
+  if (short) {
+    return `#${short[1]}${short[1]}${short[2]}${short[2]}${short[3]}${short[3]}`;
+  }
+  return /^#[0-9a-f]{6}$/.test(value) ? value : "";
+}
+
+// WCAG relative luminance (sRGB), 0 (black) … 1 (white).
+function luminance(hex: string): number | undefined {
+  const value = normalizeHex(hex);
+  if (!value) return undefined;
+  const linear = (start: number) => {
+    const channel = Number.parseInt(value.slice(start, start + 2), 16) / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * linear(1) + 0.7152 * linear(3) + 0.0722 * linear(5);
+}
+
+function resolveTrack(theme: unknown): string {
+  const pane = normalizeHex(firstHexAt(theme, PANE_BACKGROUND_PATHS));
+  const base = normalizeHex(firstHexAt(theme, BASE_BACKGROUND_PATHS));
+  const reference = pane || base;
+  const referenceLuminance = reference ? luminance(reference) : undefined;
+
+  for (const path of TRACK_CANDIDATES) {
+    const candidate = hexAt(theme, path);
+    const normalized = normalizeHex(candidate);
+    if (!normalized) continue;
+    if (normalized === pane || normalized === base) continue;
+    const candidateLuminance = luminance(normalized);
+    if (candidateLuminance === undefined) continue;
+    if (
+      referenceLuminance === undefined ||
+      Math.abs(candidateLuminance - referenceLuminance) >= MIN_TRACK_LUMINANCE_DELTA
+    ) {
+      return candidate;
+    }
+  }
+
+  for (const fallback of FALLBACK_TRACKS) {
+    if (fallback !== pane && fallback !== base) return fallback;
+  }
+  return FALLBACK_TRACKS[0];
+}
+
 /** Theme for the view, whichever host supplied it. */
-function resolveStatusTheme(host: GoHost) {
+export function resolveStatusTheme(host: GoHost): Required<StatusTheme> {
   // The cast is the one place where the two token shapes meet; mirroring the
   // library's token table here would duplicate it.
-  return statusThemeFromOpencode(host.theme as OpencodeThemeColors);
+  const base = statusThemeFromOpencode(host.theme as OpencodeThemeColors);
+  return { ...base, track: resolveTrack(host.theme) };
 }
 
 /** V1 host surface → the normalised one. */
