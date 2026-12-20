@@ -4,7 +4,7 @@ Pointer to central standards: `~/ai-shared-rules/AGENTS.md` and meta-repo `four-
 
 ## Convention
 - Server entry: `src/four-opencode-go-meter.ts` (NOT `src/index.ts`) — registers the `go_usage` tool
-- TUI entry: `src/tui.tsx` — sidebar row
+- TUI entry: `src/tui.ts` (raw TypeScript) — sidebar row
 - Shared logic: `src/usage.ts` (endpoint, parsing, formatting), `src/key-resolver.ts` (key lookup)
 - npm name: `@four-bytes/four-opencode-go-meter`
 - License: Apache-2.0
@@ -17,7 +17,7 @@ https://opencode.ai/docs/go. Response: `usage.{rolling,weekly,monthly}.{status,p
 fix `parseUsage` and its tests first.
 
 ## Build Discipline (MANDATORY)
-- ONE build step: `bun run build` → `dist/four-opencode-go-meter.js` (Bun bundle) + `dist/tui.jsx` (tsc)
+- ONE build step: `bun run build` → `dist/four-opencode-go-meter.js` (Bun bundle) + `dist/tui.js` (tsc)
 - Gate before commit: `bunx tsc --noEmit` 0 errors, `bun test` green, `bun run build` ok
 - `dist/` is gitignored, built on install (`postinstall`) and on publish
 

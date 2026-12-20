@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 Four Flames GmbH & Co. KG
+import { paceFromWindow } from "@four-bytes/opencode-plugin-lib";
 
 /** Official endpoint, see https://opencode.ai/docs/go (section "Usage"). */
 export const USAGE_URL = "https://opencode.ai/inference/go/v1/usage";
@@ -39,11 +40,28 @@ export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>
 /** Percent at or above which a meter is shown as a warning. */
 export const WARN_PERCENT = 80;
 
+/**
+ * Strict percent parser: accepts a finite number or a numeric string,
+ * optionally with a trailing `%`. `null`, empty strings, booleans and objects
+ * are rejected instead of coerced (`Number(null)` / `Number("")` must not
+ * silently become 0).
+ */
+export function parsePercent(raw: unknown): number | undefined {
+  if (typeof raw === "number") return Number.isFinite(raw) ? raw : undefined;
+  if (typeof raw !== "string") return undefined;
+  let text = raw.trim();
+  if (!text) return undefined;
+  if (text.endsWith("%")) text = text.slice(0, -1).trim();
+  if (!text) return undefined;
+  const value = Number(text);
+  return Number.isFinite(value) ? value : undefined;
+}
+
 function toMeter(raw: unknown): Meter | undefined {
   if (!raw || typeof raw !== "object") return undefined;
   const r = raw as Record<string, unknown>;
-  const percent = typeof r.percent === "number" ? r.percent : Number(r.percent);
-  if (!Number.isFinite(percent)) return undefined;
+  const percent = parsePercent(r.percent);
+  if (percent === undefined) return undefined;
   return {
     // unknown/missing status is not treated as "ok" — see isAvailable
     status: typeof r.status === "string" ? r.status : "unknown",
@@ -108,9 +126,18 @@ export async function fetchUsage(
   return usage ? { kind: "ok", usage } : { kind: "bad-response" };
 }
 
+/** Every documented meter is present. */
+export function isCompleteUsage(usage: Usage): boolean {
+  return METER_KEYS.every((key) => usage[key] !== undefined);
+}
+
 /**
- * Tries each key until one is not rejected with 401. A 403 or any other result is final —
- * a key Go does not cover means the account has no Go subscription, not a stale key.
+ * Tries keys in order. A complete ok result returns immediately, so a meter at
+ * 100 % never falls through to the next key. A partial ok (missing a meter) is
+ * remembered while later keys are tried. A 403 stops and returns the remembered
+ * partial if any, else the 403 itself. Invalid, unreachable, malformed and
+ * transient results fall through to the next key; the last failure is returned
+ * if nothing succeeded.
  */
 export async function fetchUsageWithKeys(
   keys: readonly string[],
@@ -119,11 +146,27 @@ export async function fetchUsageWithKeys(
 ): Promise<UsageResult> {
   if (!keys.length) return { kind: "no-key" };
   let last: UsageResult = { kind: "no-key" };
+  let partial: Extract<UsageResult, { kind: "ok" }> | undefined;
   for (const key of keys) {
-    last = await fetchUsage(key, fetchImpl, timeoutMs);
-    if (last.kind !== "invalid-key") return last;
+    const result = await fetchUsage(key, fetchImpl, timeoutMs);
+    switch (result.kind) {
+      case "ok":
+        if (isCompleteUsage(result.usage)) return result;
+        partial ??= result;
+        break;
+      case "no-subscription":
+        return partial ?? result;
+      case "no-key":
+      case "invalid-key":
+      case "key-error":
+      case "unreachable":
+      case "api-error":
+      case "bad-response":
+        last = result;
+        break;
+    }
   }
-  return last;
+  return partial ?? last;
 }
 
 export function isExhausted(usage: Usage): boolean {
@@ -158,7 +201,7 @@ export function clampPercent(percent: number): number {
 
 /**
  * Display value: whole percent, but never shows 100 % for a meter that is not used up.
- * Accepts a bare number so the TUI can reuse it for its bar label.
+ * Accepts a bare number so callers can reuse it for a bar label.
  */
 export function displayPercent(m: Meter | number): number {
   const percent = clampPercent(typeof m === "number" ? m : m.percent);
@@ -243,6 +286,43 @@ export function formatReport(result: UsageResult, now: number = Date.now(), opts
 
 export type Tone = "success" | "warning" | "error";
 
+const HOUR_MS = 3_600_000;
+const DAY_MS = 86_400_000;
+const ROLLING_WINDOW_MS = 5 * HOUR_MS;
+const WEEKLY_WINDOW_MS = 7 * DAY_MS;
+
+/**
+ * Width of a meter's accounting window in milliseconds. Rolling and weekly are
+ * fixed (5 h / 7 d, resetting Monday 00:00 UTC). Monthly is the billing-cycle
+ * month ending at `resetsAt`: the previous anchor is the same UTC day/time one
+ * month earlier, clamped to the last day of that month, and the window is the
+ * distance from that anchor to the reset (not a calendar-month start).
+ */
+export function meterWindowMs(key: MeterKey, resetsAt?: string): number | undefined {
+  if (key === "rolling") return ROLLING_WINDOW_MS;
+  if (key === "weekly") return WEEKLY_WINDOW_MS;
+  if (!resetsAt) return undefined;
+  const resetMs = Date.parse(resetsAt);
+  if (!Number.isFinite(resetMs)) return undefined;
+  const reset = new Date(resetMs);
+  const monthIndex = reset.getUTCMonth() - 1;
+  const previousYear = monthIndex < 0 ? reset.getUTCFullYear() - 1 : reset.getUTCFullYear();
+  const previousMonth = ((monthIndex % 12) + 12) % 12;
+  const lastDay = new Date(Date.UTC(previousYear, previousMonth + 1, 0)).getUTCDate();
+  const previousDay = Math.min(reset.getUTCDate(), lastDay);
+  const previousMs = Date.UTC(
+    previousYear,
+    previousMonth,
+    previousDay,
+    reset.getUTCHours(),
+    reset.getUTCMinutes(),
+    reset.getUTCSeconds(),
+    reset.getUTCMilliseconds(),
+  );
+  const windowMs = resetMs - previousMs;
+  return windowMs > 0 ? windowMs : undefined;
+}
+
 export interface MeterRow {
   key: MeterKey;
   label: string;
@@ -251,6 +331,8 @@ export interface MeterRow {
   tone: Tone;
   /** "2h 10m", or undefined without a reset time */
   resetIn?: string;
+  /** expected usage share 0–100 for the meter's window, when known */
+  pace?: number;
 }
 
 /** Sidebar view model: one row per reported meter, coloured by its own state. */
@@ -266,6 +348,8 @@ export function meterRows(usage: Usage, now: number = Date.now(), extraUsage = f
         : m.percent >= WARN_PERCENT
           ? "warning"
           : "success";
-    return [{ key, label: METER_LABEL[key], percent: m.percent, tone, resetIn: resetIn(m, now) }];
+    const windowMs = meterWindowMs(key, m.resetsAt);
+    const pace = windowMs === undefined ? undefined : paceFromWindow(m.resetsAt, windowMs, now);
+    return [{ key, label: METER_LABEL[key], percent: m.percent, tone, resetIn: resetIn(m, now), pace }];
   });
 }

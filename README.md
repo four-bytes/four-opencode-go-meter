@@ -33,21 +33,32 @@ Restart opencode.
 ## TUI Sidebar
 
 ```
-GO                        resets in
-5h     30                   2h 10m
-wk     12                    3d 4h
-mo     41                     12d
+GO                                resets in
+5h  ██████░░░░░░░░░░░░░░  30        2h 10m
+wk  ██░░░░░░░░░░░░░░░░░░  12         3d 4h
+mo  ████████░░░░░░░░░░░░  41           12d
 ```
 
-One row per limit, rendered locally in `src/tui.tsx` with OpenTUI boxes and text cells. From
-`@four-bytes/opencode-plugin-lib` the plugin takes only `statusThemeFromOpencode(theme)`,
-the pure theme resolver — the lib's components cannot be used from a plugin package under V2
-(see the `0.3.2` entry in [HISTORY.md](HISTORY.md)). The bar cells are background-coloured, so
-only the percent and the label show up as text in the snippet above.
+One row per limit, rendered in `src/tui.ts` (raw TypeScript without JSX) with the shared
+`PercentBar` from `@four-bytes/opencode-plugin-lib/tui-components`. The lib bundle serves both V1
+and V2 hosts from `node_modules` — it imports the host's virtual runtime modules — so the plugin
+imports it directly instead of carrying a local bar (see the `0.16.0` and `0.18.0` entries in
+[HISTORY.md](HISTORY.md)). The theme comes from `statusThemeFromOpencode(theme)`. The bar cells
+are background-coloured, so only the value, the label and the pace tick show up as text in the
+sidebar.
 
-The percent label is a whole number without a `%` sign (`99.6` shows as `99`, and a meter
-below 100 % never shows `100`); the last bar cell stays on the track colour until
-`percent >= 100`.
+The bar is 20 cells wide and rendered with `showLabel: false`: the percent value is a separate
+fixed-width 3-character column (`formatMeterValue`, right-aligned) behind the bar, outside the
+track, and the reset countdown keeps the far-right column. The value is a whole number without a
+`%` sign (`99.6` shows as `99`, and a meter below 100 % never shows `100`); the last bar cell
+stays on the track colour until `percent >= 100`. An expected-pace tick (`│` from `PercentBar`)
+sits on the bar cell `round(pace / 100 * 20)` and stays visible on filled cells, because the lib
+picks a readable foreground per cell background; we pass `pace` and do not override cell colours.
+The tick only replaces a space, never a label digit.
+
+Pace windows: rolling 5 h, weekly 7 d (resets Monday 00:00 UTC), and for monthly the actual
+billing-cycle month ending at `resetsAt` (previous anchor = same UTC day/time one month earlier,
+clamped to the last day of that month). Pacing is computed with the lib's `paceFromWindow`.
 
 Colours come from the active theme: the title uses the accent, the track `border.base` and the
 label `text.base`; the bar colour resolves through the same helper, which maps both the flat V1
@@ -65,7 +76,9 @@ module at runtime. The entry uses `@opentui/core` / `@opentui/solid` `>= 0.8` as
 dependencies; the devDependencies pin `0.9.9`, the version OpenCode 2.4.3 ships.
 
 Refreshes on start and after assistant messages (at most every 30 s) on V2; V1 has no
-session/message API, so the row refreshes on mount and every 30 s.
+session/message API, so the row refreshes on mount and every 30 s (its interval is cleared on
+unmount). An in-flight guard skips overlapping fetches so older results never overwrite newer
+rows.
 
 Error states: `NO KEY`, `KEY ERROR <code>` (key file exists but is unreadable), `INVALID KEY` (401, e.g. expired key), `NO GO SUBSCRIPTION` (403), `API <status>`, `BAD RESPONSE`, `unreachable`.
 
@@ -106,7 +119,15 @@ The Go API key is taken from the first source that has one:
 2. `~/.secrets/opencode-go-key` (plain text file)
 3. Environment variable `OPENCODE_GO_API_KEY`, then `OPENCODE_API_KEY`
 
-All found keys are tried in this order until one is not rejected with 401, so an expired key in one entry does not hide a valid one in another. A malformed `auth.json` is skipped. Older OpenCode 1.x TUI hosts also exposed a state dir, where `auth.json` could live as a fallback; the V2 TUI context exposes no state path, so neither the sidebar nor the `go_usage` tool passes one. `key-resolver.ts` still accepts a `stateDir` for other callers. Expired keys are not renewed by signing in again — create a new key in the OpenCode console.
+All found keys are tried in this order. A complete `ok` result returns immediately (a meter at
+100 % does not trigger a retry with another key); a partial `ok` missing a meter is remembered
+while later keys are tried; a 403 is final and returns the remembered partial if any, otherwise
+the 403; an invalid, unreachable, malformed or transient key falls through to the next one. A
+malformed `auth.json` is skipped. Older OpenCode 1.x TUI hosts also exposed a state dir, where
+`auth.json` could live as a fallback; the V2 TUI context exposes no state path, so neither the
+sidebar nor the `go_usage` tool passes one. `key-resolver.ts` still accepts a `stateDir` for
+other callers. Expired keys are not renewed by signing in again — create a new key in the
+OpenCode console.
 
 ## Dependencies
 
@@ -116,7 +137,7 @@ This library is **not published to npm** (the registry returns `404`). It is
 consumed straight from GitHub, pinned to a tag:
 
 ```json
-"@four-bytes/opencode-plugin-lib": "github:four-bytes/four-opencode-plugin-lib#v0.15.1"
+"@four-bytes/opencode-plugin-lib": "github:four-bytes/four-opencode-plugin-lib#v0.18.0"
 ```
 
 Installing this package therefore requires **read access to the
@@ -125,7 +146,7 @@ credentials, but a private one requires a configured GitHub token for Bun to
 resolve the dependency.
 
 The pinned tag is treated as **immutable**: never move or delete the tag a
-release pins — the current pin is `v0.15.1`. Consumers pin that exact tag, so
+release pins — the current pin is `v0.18.0`. Consumers pin that exact tag, so
 re-tagging or removing it breaks their lockfiles and makes installs
 non-reproducible. `bun.lock` also records the commit the tag resolved to, so an
 install that reaches the same tag at a different commit will not match the

@@ -1,5 +1,53 @@
 # History
 
+## 0.4.0 — 2026-12-20
+- Sidebar uses the shared `PercentBar` from `@four-bytes/opencode-plugin-lib/tui-components`
+  instead of the local bar, with the expected-pace marker enabled. The dependency pin moves from
+  `#v0.17.0` to `#v0.18.0`; one lib bundle now serves both V1 and V2 hosts from `node_modules`
+  (it imports the host virtual runtime modules).
+- `src/tui.ts` is raw TypeScript (the old `src/tui.tsx` is removed): it imports `{ jsx, jsxs }`
+  from `@opentui/solid/jsx-runtime` and the Solid hooks from `solid-js`, with local `h`/`hs`
+  helpers, so no plugin-local JSX transform or second Solid runtime is involved. The dual default
+  export is unchanged: id `four-opencode-go-meter`, V1 `tui` registers `sidebar_content` once at
+  order 60, V2 `setup` claims `sidebar.content` once. Rendering passes `percent`, `barWidth: 20`,
+  `showLabel: false`, tone (`success|warning|error` → `ok|warn|error`), the resolved status theme
+  and `pace`; the value is a separate fixed-width 3-character right-aligned column
+  (`formatMeterValue`) behind the bar, outside the track, and the reset countdowns keep the
+  far-right column beside the 3-char label column and the header ("GO" / error / muted "resets
+  in"). The pace tick lands on the bar cell `round(pace / 100 * 20)` and stays readable on filled
+  and track cells because the lib chooses a readable foreground per cell background; cell colours
+  are not overridden. An in-flight guard stops overlapping fetches from overwriting newer rows;
+  the V1 30 s interval still cleans up on unmount and V2 still refreshes on assistant messages.
+- Pace comes from `paceFromWindow(m.resetsAt, meterWindowMs(key, m.resetsAt), now)`. Windows are
+  rolling 5 h, weekly 7 d (Monday 00:00 UTC) and for monthly the actual billing-cycle month
+  ending at `resetsAt` — previous anchor is the same UTC day/time one month earlier, clamped to
+  the last day of that month; window = reset − anchor, invalid/missing reset time → `undefined`.
+  `MeterRow` carries `pace?: number`.
+- Reliability fix in `src/usage.ts`: `parsePercent` accepts a finite number or numeric string
+  (optional trailing `%`) and rejects null, empty strings, booleans, objects and non-finite
+  values, so `Number(null)` / `Number("")` can no longer turn into `0`; `toMeter` uses it.
+  `fetchUsageWithKeys` tries keys in order: a complete `ok` result returns immediately, so a
+  meter at 100 % does not look like a fall-through — a regression test with a weekly
+  `rate-limited` 100 % complete first key proves the second key is not tried. A partial `ok`
+  (missing meters) is remembered while later keys continue; a 403 stops and returns the
+  remembered partial if any, otherwise the 403; invalid-key, unreachable, api-error and
+  bad-response results continue to the next key. `isCompleteUsage` is exported.
+- `src/tui-guard.test.ts` replaces the old specifier guard: it asserts `src/tui.ts` exists and
+  `src/tui.tsx` does not, `PercentBar` is imported as a value from
+  `@four-bytes/opencode-plugin-lib/tui-components` and rendered with `pace` and
+  `showLabel: false`, `BAR_WIDTH = 20`, `VALUE_WIDTH = 3`, the separate right-aligned value
+  column follows `PercentBar` and is rendered through `formatMeterValue` (whose pure helper tests
+  cover `3` → `"  3"`, `14` → `" 14"`, `100` → `"100"`, `99.6` → `" 99"`), no local bar copy
+  remains (`ProgressBar`, `readableOn`, `centerText`, `clampPercent`, a local `displayPercent`,
+  `Array.from(label`), and the raw-TS entry imports `@opentui/solid/jsx-runtime`. `src/tui-v1.test.ts`
+  imports `./tui.js`.
+- Tests added/changed: `parseUsage`/`parsePercent` string and strict-rejection cases;
+  `fetchUsageWithKeys` 500/unreachable fall-through, partial-then-complete, complete 100 %
+  immediate return and `isCompleteUsage`; `meterWindowMs` and `meterRows` pace for rolling,
+  weekly, monthly and missing/invalid reset times; dual-export tests keep passing.
+- `package.json` version `0.4.0`, `./tui` export points at `dist/tui.js`; `scripts/build.ts`
+  reports/checks `dist/tui.js`.
+
 ## 0.3.3 — 2026-12-08
 - Restores the V1 TUI sidebar (#126). Since 0.3.0 `src/tui.tsx` exported only the V2
   `Plugin.define` form, so `tui.json` on OpenCode 1.19.6 registered no `sidebar_content` slot:

@@ -3,7 +3,7 @@ import { rmSync } from "node:fs";
 // Prune dist before building
 rmSync("dist", { recursive: true, force: true });
 
-// 1. TUI build: tsc strips types, preserves JSX → .jsx + .d.ts
+// 1. TUI build: tsc strips types from raw TS → .js + .d.ts
 //    (also compiles server.ts, but Bun.build overrides it below)
 await Bun.$`bunx tsc`;
 for (const f of new Bun.Glob("dist/*.test.*").scanSync()) rmSync(f);
@@ -26,7 +26,7 @@ if (!server.success) {
 for (const out of server.outputs) {
   console.log(`  ${out.path.padEnd(46)} ${(out.size / 1024).toFixed(2)} KB`);
 }
-for (const f of ["dist/tui.jsx", "dist/tui.d.ts", "dist/four-opencode-go-meter.d.ts"]) {
+for (const f of ["dist/tui.js", "dist/tui.d.ts", "dist/four-opencode-go-meter.d.ts"]) {
   const file = Bun.file(f);
   if (await file.exists()) {
     const size = (await file.arrayBuffer()).byteLength;
