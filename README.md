@@ -33,10 +33,10 @@ Restart opencode.
 ## TUI Sidebar
 
 ```
-GO                        resets in
-5h     30                   2h 10m
-wk     12                    3d 4h
-mo     41                     12d
+GO                                resets in
+5h  ██████░░░░░░░░░░░░░░  30        2h 10m
+wk  ██░░░░░░░░░░░░░░░░░░  12         3d 4h
+mo  ████████░░░░░░░░░░░░  41           12d
 ```
 
 One row per limit, rendered in `src/tui.ts` (raw TypeScript without JSX) with the shared
@@ -44,13 +44,17 @@ One row per limit, rendered in `src/tui.ts` (raw TypeScript without JSX) with th
 and V2 hosts from `node_modules` — it imports the host's virtual runtime modules — so the plugin
 imports it directly instead of carrying a local bar (see the `0.16.0` and `0.18.0` entries in
 [HISTORY.md](HISTORY.md)). The theme comes from `statusThemeFromOpencode(theme)`. The bar cells
-are background-coloured, so only the percent, the label and the pace tick show up as text in the
+are background-coloured, so only the value, the label and the pace tick show up as text in the
 sidebar.
 
-The percent label is a whole number without a `%` sign (`99.6` shows as `99`, and a meter
-below 100 % never shows `100`); the last bar cell stays on the track colour until
-`percent >= 100`. An expected-pace tick (`│` from `PercentBar`) marks where usage would be if it
-were spread evenly over the window; it only replaces a space, never a label digit.
+The bar is 20 cells wide and rendered with `showLabel: false`: the percent value is a separate
+fixed-width 3-character column (`formatMeterValue`, right-aligned) behind the bar, outside the
+track, and the reset countdown keeps the far-right column. The value is a whole number without a
+`%` sign (`99.6` shows as `99`, and a meter below 100 % never shows `100`); the last bar cell
+stays on the track colour until `percent >= 100`. An expected-pace tick (`│` from `PercentBar`)
+sits on the bar cell `round(pace / 100 * 20)` and stays visible on filled cells, because the lib
+picks a readable foreground per cell background; we pass `pace` and do not override cell colours.
+The tick only replaces a space, never a label digit.
 
 Pace windows: rolling 5 h, weekly 7 d (resets Monday 00:00 UTC), and for monthly the actual
 billing-cycle month ending at `resetsAt` (previous anchor = same UTC day/time one month earlier,

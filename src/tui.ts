@@ -11,14 +11,27 @@ import type { OpencodeThemeColors } from "@four-bytes/opencode-plugin-lib";
 import { PercentBar } from "@four-bytes/opencode-plugin-lib/tui-components";
 import type { MeterTone } from "@four-bytes/opencode-plugin-lib/tui-components";
 import { defaultKeySources, findGoKeys } from "./key-resolver.js";
-import { fetchUsageWithKeys, formatError, meterRows, type MeterRow, type UsageResult } from "./usage.js";
+import {
+  displayPercent,
+  fetchUsageWithKeys,
+  formatError,
+  meterRows,
+  type MeterRow,
+  type UsageResult,
+} from "./usage.js";
 
 const MIN_REFRESH_INTERVAL_MS = 30_000;
 const SIDEBAR_ORDER = 60;
-const BAR_WIDTH = 12;
+const BAR_WIDTH = 20;
 const LABEL_WIDTH = 3;
+const VALUE_WIDTH = 3;
 /** Placeholder status text until the first fetch settles. */
 const LOADING = "loading...";
+
+/** Right-aligned fixed-width percent column shown outside the bar. */
+export function formatMeterValue(percent: number): string {
+  return String(displayPercent(percent)).padStart(VALUE_WIDTH);
+}
 
 // Raw TypeScript entry: the host resolves the Solid jsx runtime for plugin
 // packages, so the runtime is called explicitly instead of through JSX.
@@ -223,6 +236,9 @@ function GoView(props: GoViewProps) {
                           get barWidth() {
                             return BAR_WIDTH;
                           },
+                          get showLabel() {
+                            return false;
+                          },
                           get tone() {
                             return TONE[row.tone];
                           },
@@ -231,6 +247,14 @@ function GoView(props: GoViewProps) {
                           },
                           get pace() {
                             return row.pace;
+                          },
+                        }),
+                        h("text", {
+                          get fg() {
+                            return labelColor();
+                          },
+                          get children() {
+                            return formatMeterValue(row.percent);
                           },
                         }),
                       ];

@@ -9,11 +9,15 @@
   from `@opentui/solid/jsx-runtime` and the Solid hooks from `solid-js`, with local `h`/`hs`
   helpers, so no plugin-local JSX transform or second Solid runtime is involved. The dual default
   export is unchanged: id `four-opencode-go-meter`, V1 `tui` registers `sidebar_content` once at
-  order 60, V2 `setup` claims `sidebar.content` once. Rendering passes `percent`, `barWidth: 12`,
-  tone (`success|warning|error` → `ok|warn|error`), the resolved status theme and `pace`; the
-  label column, reset countdowns and header ("GO" / error / muted "resets in") keep their layout.
-  An in-flight guard stops overlapping fetches from overwriting newer rows; the V1 30 s interval
-  still cleans up on unmount and V2 still refreshes on assistant messages.
+  order 60, V2 `setup` claims `sidebar.content` once. Rendering passes `percent`, `barWidth: 20`,
+  `showLabel: false`, tone (`success|warning|error` → `ok|warn|error`), the resolved status theme
+  and `pace`; the value is a separate fixed-width 3-character right-aligned column
+  (`formatMeterValue`) behind the bar, outside the track, and the reset countdowns keep the
+  far-right column beside the 3-char label column and the header ("GO" / error / muted "resets
+  in"). The pace tick lands on the bar cell `round(pace / 100 * 20)` and stays readable on filled
+  and track cells because the lib chooses a readable foreground per cell background; cell colours
+  are not overridden. An in-flight guard stops overlapping fetches from overwriting newer rows;
+  the V1 30 s interval still cleans up on unmount and V2 still refreshes on assistant messages.
 - Pace comes from `paceFromWindow(m.resetsAt, meterWindowMs(key, m.resetsAt), now)`. Windows are
   rolling 5 h, weekly 7 d (Monday 00:00 UTC) and for monthly the actual billing-cycle month
   ending at `resetsAt` — previous anchor is the same UTC day/time one month earlier, clamped to
@@ -30,8 +34,11 @@
   bad-response results continue to the next key. `isCompleteUsage` is exported.
 - `src/tui-guard.test.ts` replaces the old specifier guard: it asserts `src/tui.ts` exists and
   `src/tui.tsx` does not, `PercentBar` is imported as a value from
-  `@four-bytes/opencode-plugin-lib/tui-components` and rendered with `pace`, no local bar copy
-  remains (`ProgressBar`, `readableOn`, `centerText`, `clampPercent`, `displayPercent`,
+  `@four-bytes/opencode-plugin-lib/tui-components` and rendered with `pace` and
+  `showLabel: false`, `BAR_WIDTH = 20`, `VALUE_WIDTH = 3`, the separate right-aligned value
+  column follows `PercentBar` and is rendered through `formatMeterValue` (whose pure helper tests
+  cover `3` → `"  3"`, `14` → `" 14"`, `100` → `"100"`, `99.6` → `" 99"`), no local bar copy
+  remains (`ProgressBar`, `readableOn`, `centerText`, `clampPercent`, a local `displayPercent`,
   `Array.from(label`), and the raw-TS entry imports `@opentui/solid/jsx-runtime`. `src/tui-v1.test.ts`
   imports `./tui.js`.
 - Tests added/changed: `parseUsage`/`parsePercent` string and strict-rejection cases;

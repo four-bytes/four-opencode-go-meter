@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Four Flames GmbH & Co. KG
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
+import { formatMeterValue } from "./tui.js";
 
 const SOURCE_URL = new URL("./tui.ts", import.meta.url);
 const LEGACY_URL = new URL("./tui.tsx", import.meta.url);
@@ -41,10 +42,30 @@ describe("src/tui.ts uses the shared PercentBar component", () => {
     expect(values).toContain("PercentBar");
   });
 
-  test("renders PercentBar with the pace prop", () => {
+  test("renders PercentBar with the pace prop, hidden label and wide track", () => {
     expect(/\bh\(\s*PercentBar\s*,/.test(source)).toBe(true);
     expect(/\bget\s+pace\s*\(\s*\)/.test(source)).toBe(true);
     expect(source).toContain("row.pace");
+    expect(/\bget\s+showLabel\s*\(\s*\)\s*\{\s*return\s+false;?\s*\}/.test(source)).toBe(true);
+    expect(/\bconst\s+BAR_WIDTH\s*=\s*20\b/.test(source)).toBe(true);
+    expect(/\bconst\s+VALUE_WIDTH\s*=\s*3\b/.test(source)).toBe(true);
+    expect(/\bconst\s+LABEL_WIDTH\s*=\s*3\b/.test(source)).toBe(true);
+  });
+
+  test("value text is a separate fixed-width column after PercentBar", () => {
+    expect(/\bString\s*\(\s*displayPercent\s*\(\s*percent\s*\)\s*\)\s*\.padStart\s*\(\s*VALUE_WIDTH\s*\)/.test(source)).toBe(
+      true,
+    );
+    const barIndex = source.indexOf("h(PercentBar");
+    const valueCallIndex = source.indexOf("formatMeterValue(row.percent)", barIndex);
+    expect(barIndex).toBeGreaterThan(-1);
+    // A `<text>` node carrying the formatted value follows the bar inside the row.
+    expect(valueCallIndex).toBeGreaterThan(barIndex);
+    const textIndex = source.indexOf('h("text"', barIndex);
+    expect(textIndex).toBeGreaterThan(barIndex);
+    expect(textIndex).toBeLessThan(valueCallIndex);
+    const usageImport = importClausesFrom(source, "./usage.js").flatMap(namedValues);
+    expect(usageImport).toContain("displayPercent");
   });
 
   test("no local bar copy remains", () => {
@@ -53,7 +74,8 @@ describe("src/tui.ts uses the shared PercentBar component", () => {
       /\breadableOn\b/,
       /\bcenterText\b/,
       /\bclampPercent\b/,
-      /\bdisplayPercent\b/,
+      /\bfunction\s+displayPercent\b/,
+      /\bconst\s+displayPercent\b/,
       /\bArray\.from\s*\(\s*label\b/,
     ]) {
       expect(pattern.test(source)).toBe(false);
@@ -64,5 +86,14 @@ describe("src/tui.ts uses the shared PercentBar component", () => {
     expect(/\bfrom\s+["']@opentui\/solid\/jsx-runtime["']/.test(source)).toBe(true);
     expect(/\bfrom\s+["']solid-js["']/.test(source)).toBe(true);
     expect(source).not.toContain("jsxImportSource");
+  });
+});
+
+describe("formatMeterValue", () => {
+  test("renders a right-aligned fixed-width three-character value", () => {
+    expect(formatMeterValue(3)).toBe("  3");
+    expect(formatMeterValue(14)).toBe(" 14");
+    expect(formatMeterValue(100)).toBe("100");
+    expect(formatMeterValue(99.6)).toBe(" 99");
   });
 });
