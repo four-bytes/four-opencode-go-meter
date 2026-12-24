@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Live check for issue #9 / PR #11 — one default export serving OpenCode V1 (1.19.6) and V2 (2.4.3).
-# Read-only: it never reads or writes ~/.config/opencode or ~/.personal-config, and sends no request
+# Read-only: it never reads or writes the opencode config or any personal configuration, and sends no request
 # unless you pass --live (one GET with your own Go key; output is the same redacted report the agent sees).
 #
 #   bash scripts/live-check-11.sh          # offline checks
